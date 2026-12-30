@@ -930,3 +930,10 @@ func (s *Service) ReportTaskDone(ctx context.Context, ref, agent string) (*Task,
 	})
 	return out, err
 }
+
+// CountProjects returns the number of projects.
+func (s *Service) CountProjects(ctx context.Context) (int, error) {
+	var n int
+	err := s.db.SQLDB().QueryRowContext(ctx, `SELECT COUNT(*) FROM projects`).Scan(&n)
+	return n, err
+}

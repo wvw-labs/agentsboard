@@ -12,6 +12,7 @@ RUN adduser -D -u 10001 app \
 COPY --from=build /out/agentsboard /usr/local/bin/agentsboard
 USER app
 ENV AGENTSBOARD_DB=/data/agentsboard.db
+ENV AGENTSBOARD_SEED=1
 EXPOSE 8080
 VOLUME /data
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s \

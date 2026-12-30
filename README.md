@@ -45,6 +45,8 @@ docker compose up -d
 ```
 
 Das Image ist zweistufig (Go-Build → Alpine-Runtime, non-root, Healthcheck).
+Beim ersten Start füllt `AGENTSBOARD_SEED=1` (per ENV im Image gesetzt) Demo-Daten,
+sofern die DB leer ist; abschaltbar mit `AGENTSBOARD_SEED=0` bzw. `--seed` weglassen.
 Die SQLite-Datei liegt im Volume `/data` (`AGENTSBOARD_DB=/data/agentsboard.db`).
 Port-Binding bewusst auf `127.0.0.1` — die App hat keine Authentifizierung.
 
