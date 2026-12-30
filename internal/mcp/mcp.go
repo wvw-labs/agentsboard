@@ -34,6 +34,8 @@ func NewServer(svc *service.Service) *sdk.Server {
 	sdk.AddTool(s, &sdk.Tool{Name: "update_task", Description: "Aktualisiert einen Task (ID oder KEY-n). Weggelassene Felder bleiben unverändert. Leerer String leert owner/label/module/priority explizit; clear_due_date=true entfernt das Fälligkeitsdatum."}, reg.updateTask)
 	sdk.AddTool(s, &sdk.Tool{Name: "move_task", Description: "Verschiebt einen Task in eine andere Lane (lane: Name oder ID) und optional an Position (0-basiert, Task rutscht dort ein)."}, reg.moveTask)
 	sdk.AddTool(s, &sdk.Tool{Name: "delete_task", Description: "Löscht einen Task (ID oder KEY-n). Die Task-Nummer wird nicht wiederverwendet."}, reg.deleteTask)
+	sdk.AddTool(s, &sdk.Tool{Name: "get_global_settings", Description: "Liefert die globalen Einstellungen: Owner-Liste und Defaults (Lanes/Labels/Module/Prioritäten) für neue Projekte."}, reg.getGlobalSettings)
+	sdk.AddTool(s, &sdk.Tool{Name: "update_global_settings", Description: "Ändert die globalen Einstellungen. section: owners|lanes|labels|modules|priorities; action: add|delete; Felder: name, color (labels/priorities), is_done (lanes). Gibt die aktualisierten Einstellungen zurück."}, reg.updateGlobalSettings)
 	sdk.AddTool(s, &sdk.Tool{Name: "search_tasks", Description: "Suche Tasks über alle Projekte (oder eins per project) nach owner, priority (Name), status (open, done oder Lane-Name), due_before/due_after (YYYY-MM-DD oder RFC3339), overdue (bool), text (Teilsuche in Beschreibung) und limit."}, reg.searchTasks)
 	return s
 }
@@ -416,4 +418,35 @@ func parseDue(s string) (*time.Time, error) {
 		return &t, nil
 	}
 	return nil, fmt.Errorf("Datum %q nicht verstanden: YYYY-MM-DD oder RFC3339 erwartet", s)
+}
+
+type globalSettingsIn struct{}
+
+func (r *registry) getGlobalSettings(ctx context.Context, _ *sdk.CallToolRequest, _ globalSettingsIn) (*sdk.CallToolResult, any, error) {
+	g, err := r.svc.GetGlobalSettings(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	return nil, g, nil
+}
+
+type updateGlobalIn struct {
+	Section string `json:"section" jsonschema:"owners|lanes|labels|modules|priorities"`
+	Action  string `json:"action" jsonschema:"add|delete"`
+	Name    string `json:"name,omitempty" jsonschema:"Name des Eintrags"`
+	Color   string `json:"color,omitempty" jsonschema:"Farbe für labels/priorities"`
+	IsDone  *bool  `json:"is_done,omitempty" jsonschema:"nur lanes"`
+}
+
+func (r *registry) updateGlobalSettings(ctx context.Context, _ *sdk.CallToolRequest, in updateGlobalIn) (*sdk.CallToolResult, any, error) {
+	g, err := r.svc.GetGlobalSettings(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	isDone := in.IsDone != nil && *in.IsDone
+	g = service.MutateGlobal(g, in.Section, in.Action, in.Name, in.Color, isDone)
+	if err := r.svc.SetGlobalSettings(ctx, g); err != nil {
+		return nil, nil, err
+	}
+	return nil, g, nil
 }
