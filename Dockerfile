@@ -1,6 +1,3 @@
-# syntax=docker/dockerfile:1
-# Build:  docker build -t agentsboard .
-# Run:    docker run -p 127.0.0.1:8080:8080 -v kanban-data:/data agentsboard
 FROM golang:1.27-alpine AS build
 WORKDIR /src
 COPY go.mod go.sum ./
@@ -14,7 +11,7 @@ RUN adduser -D -u 10001 app \
  && chown app:app /data
 COPY --from=build /out/agentsboard /usr/local/bin/agentsboard
 USER app
-ENV KANBAN_DB=/data/kanban.db
+ENV AGENTSBOARD_DB=/data/agentsboard.db
 EXPOSE 8080
 VOLUME /data
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s \

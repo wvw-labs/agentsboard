@@ -15,14 +15,14 @@ Demo-freier Startzustand). Ohne Flags:
 
 - Web-UI auf `http://127.0.0.1:8080`
 - MCP unter `http://127.0.0.1:8080/mcp` (Streamable HTTP)
-- SQLite unter `./data/kanban.db`
+- SQLite unter `./data/agentsboard.db`
 
 ## Flags
 
 | Flag | Default | Beschreibung |
 |---|---|---|
 | `--addr` | `127.0.0.1:8080` | Listen-Adresse des Webservers |
-| `--db` | `$KANBAN_DB` oder `./data/kanban.db` | SQLite-Datei |
+| `--db` | `$AGENTSBOARD_DB` (auch `$KANBAN_DB`) oder `./data/agentsboard.db` | SQLite-Datei |
 | `--mcp` | aus | MCP-Server auf stdio betreiben (nur Protokoll auf stdout, Logs auf stderr) |
 
 Webserver und stdio-MCP können gleichzeitig auf derselben DB-Datei arbeiten
@@ -39,13 +39,13 @@ hinter einen Reverse-Proxy mit Auth. Cross-Origin-Schreibzugriffe werden
 
 ```bash
 docker build -t agentsboard .
-docker run -p 127.0.0.1:8080:8080 -v kanban-data:/data agentsboard
+docker run -p 127.0.0.1:8080:8080 -v agentsboard-data:/data agentsboard
 # oder:
 docker compose up -d
 ```
 
 Das Image ist zweistufig (Go-Build → Alpine-Runtime, non-root, Healthcheck).
-Die SQLite-Datei liegt im Volume `/data` (`KANBAN_DB=/data/kanban.db`).
+Die SQLite-Datei liegt im Volume `/data` (`AGENTSBOARD_DB=/data/agentsboard.db`).
 Port-Binding bewusst auf `127.0.0.1` — die App hat keine Authentifizierung.
 
 ## Tests
@@ -74,7 +74,7 @@ DECISIONS.md).
   "mcpServers": {
     "agentsboard": {
       "command": "/pfad/zu/agentsboard/bin/server",
-      "args": ["--mcp", "--db", "/home/user/boards/kanban.db"]
+      "args": ["--mcp", "--db", "/home/user/boards/agentsboard.db"]
     }
   }
 }
@@ -91,7 +91,7 @@ Vorher bauen: `CGO_ENABLED=0 go build -o bin/server ./cmd/server`
   "mcpServers": {
     "agentsboard": {
       "command": "/pfad/zu/agentsboard/bin/server",
-      "args": ["--mcp", "--db", "/home/user/boards/kanban.db"]
+      "args": ["--mcp", "--db", "/home/user/boards/agentsboard.db"]
     }
   }
 }

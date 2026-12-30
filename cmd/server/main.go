@@ -26,7 +26,7 @@ func main() {
 	var (
 		mcpMode = flag.Bool("mcp", false, "MCP-Server auf stdio betreiben (nur Protokoll auf stdout)")
 		addr    = flag.String("addr", "127.0.0.1:8080", "Listen-Adresse des Webservers")
-		dbPath  = flag.String("db", "", "SQLite-Datei (Default: $KANBAN_DB oder ./data/kanban.db)")
+		dbPath  = flag.String("db", "", "SQLite-Datei (Default: $AGENTSBOARD_DB, alternativ $KANBAN_DB, oder ./data/agentsboard.db)")
 	)
 	flag.Parse()
 
@@ -34,10 +34,13 @@ func main() {
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
 
 	if *dbPath == "" {
-		*dbPath = os.Getenv("KANBAN_DB")
+		*dbPath = os.Getenv("AGENTSBOARD_DB")
 	}
 	if *dbPath == "" {
-		*dbPath = "./data/kanban.db"
+		*dbPath = os.Getenv("KANBAN_DB") // Alt-Name, bleibt unterstützt
+	}
+	if *dbPath == "" {
+		*dbPath = "./data/agentsboard.db"
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
