@@ -56,6 +56,7 @@
         <button type="submit" class="btn small ghost" aria-label="Nach unten" data-testid="lane-down-{{$l.ID}}">↓</button>
       </form>
       {{end}}
+      {{if gt (len $.Board.Lanes) 1}}
       <form method="post" action="/projects/{{$pid}}/settings" hx-post="/projects/{{$pid}}/settings" hx-swap="none" class="meta-row inline">
         <input type="hidden" name="section" value="lane">
         <input type="hidden" name="kind" value="lane">
@@ -70,6 +71,7 @@
         </label>
         <button type="submit" class="btn small danger" data-testid="lane-delete-{{$l.ID}}">Löschen</button>
       </form>
+      {{end}}
     </li>
     {{end}}
   </ul>
