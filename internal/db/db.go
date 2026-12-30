@@ -152,6 +152,11 @@ var migrations = []string{
 	);`,
 	`ALTER TABLE projects ADD COLUMN archived INTEGER NOT NULL DEFAULT 0;`,
 	`ALTER TABLE projects ADD COLUMN last_activity TEXT NOT NULL DEFAULT '';`,
+	`CREATE TABLE IF NOT EXISTS project_owners (
+		project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+		owner TEXT NOT NULL,
+		PRIMARY KEY (project_id, owner)
+	);`,
 }
 
 func (d *DB) migrate(ctx context.Context) error {

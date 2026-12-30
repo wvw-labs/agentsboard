@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -34,13 +35,19 @@ func NewServer(svc *service.Service) *sdk.Server {
 	sdk.AddTool(s, &sdk.Tool{Name: "update_task", Description: "Aktualisiert einen Task (ID oder KEY-n). Weggelassene Felder bleiben unverändert. Leerer String leert owner/label/module/priority explizit; clear_due_date=true entfernt das Fälligkeitsdatum."}, reg.updateTask)
 	sdk.AddTool(s, &sdk.Tool{Name: "move_task", Description: "Verschiebt einen Task in eine andere Lane (lane: Name oder ID) und optional an Position (0-basiert, Task rutscht dort ein)."}, reg.moveTask)
 	sdk.AddTool(s, &sdk.Tool{Name: "delete_task", Description: "Löscht einen Task (ID oder KEY-n). Die Task-Nummer wird nicht wiederverwendet."}, reg.deleteTask)
+	sdk.AddTool(s, &sdk.Tool{Name: "set_agent", Description: "Legt fest, als welcher Owner (Agent) der MCP-Client unterwegs ist. Bei stdio gilt das für die Verbindung, bei HTTP prozessweit; alternativ kann agent auch pro Tool-Aufruf mitgegeben werden."}, reg.setAgent)
+	sdk.AddTool(s, &sdk.Tool{Name: "get_tasks", Description: "Liefert Tasks eines Owners (Agent). agent optional (sonst der aktuell gesetzte Agent), project optional (Key), limit optional."}, reg.getTasks)
 	sdk.AddTool(s, &sdk.Tool{Name: "get_global_settings", Description: "Liefert die globalen Einstellungen: Owner-Liste und Defaults (Lanes/Labels/Module/Prioritäten) für neue Projekte."}, reg.getGlobalSettings)
 	sdk.AddTool(s, &sdk.Tool{Name: "update_global_settings", Description: "Ändert die globalen Einstellungen. section: owners|lanes|labels|modules|priorities; action: add|delete; Felder: name, color (labels/priorities), is_done (lanes). Gibt die aktualisierten Einstellungen zurück."}, reg.updateGlobalSettings)
 	sdk.AddTool(s, &sdk.Tool{Name: "search_tasks", Description: "Suche Tasks über alle Projekte (oder eins per project) nach owner, priority (Name), status (open, done oder Lane-Name), due_before/due_after (YYYY-MM-DD oder RFC3339), overdue (bool), text (Teilsuche in Beschreibung) und limit."}, reg.searchTasks)
 	return s
 }
 
-type registry struct{ svc *service.Service }
+type registry struct {
+	svc      *service.Service
+	agent    sync.Mutex
+	curAgent string
+}
 
 // --- projects ---
 
@@ -194,7 +201,13 @@ func (r *registry) createTask(ctx context.Context, _ *sdk.CallToolRequest, in cr
 	if due, err = parseDue(in.DueDate); err != nil {
 		return nil, nil, err
 	}
-	task, err := r.svc.CreateTask(ctx, p.Key, in.Description, in.Owner, labelID, moduleID, priorityID, due, in.Lane)
+	owner := in.Owner
+	if owner == "" {
+		r.agent.Lock()
+		owner = r.curAgent
+		r.agent.Unlock()
+	}
+	task, err := r.svc.CreateTask(ctx, p.Key, in.Description, owner, labelID, moduleID, priorityID, due, in.Lane)
 	if err != nil {
 		return nil, nil, fmt.Errorf("Task anlegen: %w", err)
 	}
@@ -449,4 +462,38 @@ func (r *registry) updateGlobalSettings(ctx context.Context, _ *sdk.CallToolRequ
 		return nil, nil, err
 	}
 	return nil, g, nil
+}
+
+type setAgentIn struct {
+	Agent string `json:"agent" jsonschema:"Owner-Name, mit dem der Client unterwegs ist"`
+}
+
+func (r *registry) setAgent(_ context.Context, _ *sdk.CallToolRequest, in setAgentIn) (*sdk.CallToolResult, any, error) {
+	r.agent.Lock()
+	r.curAgent = in.Agent
+	r.agent.Unlock()
+	return nil, map[string]any{"agent": in.Agent}, nil
+}
+
+type getTasksIn struct {
+	Agent   string `json:"agent,omitempty" jsonschema:"Owner-Name; leer = aktuell gesetzter Agent"`
+	Project string `json:"project,omitempty" jsonschema:"Projekt-Key, leer = alle Projekte"`
+	Limit   int    `json:"limit,omitempty" jsonschema:"max. Anzahl Tasks"`
+}
+
+func (r *registry) getTasks(ctx context.Context, _ *sdk.CallToolRequest, in getTasksIn) (*sdk.CallToolResult, any, error) {
+	agent := in.Agent
+	if agent == "" {
+		r.agent.Lock()
+		agent = r.curAgent
+		r.agent.Unlock()
+	}
+	if agent == "" {
+		return nil, nil, fmt.Errorf("kein agent angegeben: set_agent aufrufen oder agent-Parameter mitgeben")
+	}
+	tasks, err := r.svc.TasksByOwner(ctx, agent, in.Project, in.Limit)
+	if err != nil {
+		return nil, nil, err
+	}
+	return nil, tasks, nil
 }

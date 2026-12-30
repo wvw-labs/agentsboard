@@ -477,7 +477,7 @@ func (s *Server) renderModal(w http.ResponseWriter, r *http.Request, b *service.
 		errMsg = verr.Error()
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	owners, _ := s.svc.GlobalOwnerUnion(r.Context(), b.Project.ID)
+	owners, _ := s.svc.ProjectOwners(r.Context(), b.Project.ID)
 	data := map[string]any{
 		"Board":    b,
 		"FormData": fd,

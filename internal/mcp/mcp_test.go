@@ -233,6 +233,24 @@ func TestToolsEndToEnd(t *testing.T) {
 		t.Fatalf("lane delete global: %v", gs["lanes"])
 	}
 
+	// Agent-Rolle: set_agent + get_tasks
+	callOK(t, cs, "set_agent", map[string]any{"agent": "alice"})
+	callOK(t, cs, "create_task", map[string]any{"project": key, "description": "Agent-Task", "owner": "alice"})
+	gres := call(t, cs, "get_tasks", map[string]any{"project": key})
+	if gres.IsError {
+		t.Fatalf("get_tasks: %s", textOf(gres))
+	}
+	tasks, _ := gres.StructuredContent.([]any)
+	if len(tasks) == 0 {
+		t.Fatalf("get_tasks für alice: %+v", gres.StructuredContent)
+	}
+	for _, tk := range tasks {
+		m := tk.(map[string]any)
+		if m["owner"] != "alice" {
+			t.Fatalf("falscher owner in get_tasks: %v", m["owner"])
+		}
+	}
+
 	// delete_project
 	res = call(t, cs, "delete_project", map[string]any{"project": key})
 	if res.IsError {

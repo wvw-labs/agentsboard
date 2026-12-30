@@ -160,6 +160,12 @@ func (s *Service) CreateProject(ctx context.Context, name, description string) (
 				return err
 			}
 		}
+		for _, o := range g.Owners {
+			if _, err := tx.ExecContext(ctx,
+				`INSERT INTO project_owners (project_id, owner) VALUES (?, ?)`, id, o); err != nil {
+				return err
+			}
+		}
 		created, err = loadProject(ctx, tx, id)
 		return err
 	})
@@ -763,4 +769,48 @@ func (s *Service) ArchiveProject(ctx context.Context, ref string, archived bool)
 // touchActivity marks the project's last activity.
 func touchActivity(ctx context.Context, tx db.TxIface, projectID int64) {
 	_, _ = tx.ExecContext(ctx, `UPDATE projects SET last_activity = ? WHERE id = ?`, fmtTime(time.Now()), projectID)
+}
+
+// ProjectOwners returns the owners enabled for a project.
+func (s *Service) ProjectOwners(ctx context.Context, projectID int64) ([]string, error) {
+	rows, err := s.db.SQLDB().QueryContext(ctx,
+		`SELECT owner FROM project_owners WHERE project_id = ? ORDER BY owner`, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var o string
+		if err := rows.Scan(&o); err != nil {
+			return nil, err
+		}
+		out = append(out, o)
+	}
+	return out, rows.Err()
+}
+
+// SetProjectOwners replaces the enabled owners of a project.
+func (s *Service) SetProjectOwners(ctx context.Context, projectID int64, owners []string) error {
+	return s.db.Tx(ctx, func(tx db.TxIface) error {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM project_owners WHERE project_id = ?`, projectID); err != nil {
+			return err
+		}
+		for _, o := range owners {
+			o = strings.TrimSpace(o)
+			if o == "" {
+				continue
+			}
+			if _, err := tx.ExecContext(ctx, `INSERT INTO project_owners (project_id, owner) VALUES (?, ?)`, projectID, o); err != nil {
+				return err
+			}
+		}
+		touchActivity(ctx, tx, projectID)
+		return nil
+	})
+}
+
+// TasksByOwner returns tasks owned by the given owner (optionally limited to a project).
+func (s *Service) TasksByOwner(ctx context.Context, owner, projectRef string, limit int) ([]Task, error) {
+	return s.SearchTasks(ctx, TaskFilter{Owner: owner, ProjectRef: projectRef, Limit: limit})
 }

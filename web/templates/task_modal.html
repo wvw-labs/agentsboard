@@ -11,10 +11,10 @@
               data-testid="task-description">{{.FormData.Description}}</textarea>
     <p class="char-count"><span id="char-count" data-testid="char-count">0</span>/255 Zeichen</p>
     <label for="task-owner">Owner</label>
-    <input id="task-owner" name="owner" value="{{.FormData.Owner}}" list="owner-options" data-testid="task-owner">
-    <datalist id="owner-options">
-      {{range .Owners}}<option value="{{.}}"></option>{{end}}
-    </datalist>
+    <select id="task-owner" name="owner" data-testid="task-owner">
+      <option value="">–</option>
+      {{range .Owners}}<option value="{{.}}" {{if eq . $.FormData.Owner}}selected{{end}}>{{.}}</option>{{end}}
+    </select>
     <div class="form-row">
       <div>
         <label for="task-label">Label</label>

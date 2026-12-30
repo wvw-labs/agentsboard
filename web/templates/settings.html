@@ -19,6 +19,17 @@
 
 {{$pid := .Board.Project.ID}}
 
+<section class="settings-section" data-testid="settings-owners">
+  <h2>Owner für dieses Projekt</h2>
+  <form method="post" action="/projects/{{.Board.Project.ID}}/settings" hx-post="/projects/{{.Board.Project.ID}}/settings" hx-swap="none" class="meta-row">
+    <input type="hidden" name="section" value="owners">
+    {{range .GlobalOwners}}
+    <label class="filter-check"><input type="checkbox" name="owner" value="{{.}}" {{if index $.ProjectOwnerMap .}}checked{{end}} data-testid="project-owner-{{.}}"> {{.}}</label>
+    {{end}}
+    <button type="submit" class="btn small primary" data-testid="project-owners-save">Speichern</button>
+  </form>
+</section>
+
 <section class="settings-section" data-testid="settings-lanes">
   <h2>Lanes</h2>
   <ul class="meta-list">

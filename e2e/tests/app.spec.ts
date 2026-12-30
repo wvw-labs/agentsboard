@@ -45,7 +45,7 @@ test('Task erstellen, bearbeiten, löschen', async ({ cleanPage: page }) => {
   await page.getByTestId('lane-add-1').or(page.locator('[data-testid^="lane-add-"]').first()).first().click();
   await expect(page.getByTestId('task-dialog')).toBeVisible();
   await page.getByTestId('task-description').fill('Erster E2E-Task');
-  await page.getByTestId('task-owner').fill('alice');
+  await page.getByTestId('task-owner').selectOption('alice');
   await page.getByTestId('task-save').click();
   await expect(page.locator('.card', { hasText: 'Erster E2E-Task' })).toBeVisible();
 
@@ -164,7 +164,7 @@ test('Filter: jeder Filter einzeln', async ({ cleanPage: page }) => {
   async function addTask(text: string, owner: string, label: string, priority: string) {
     await page.locator('[data-testid^="lane-add-"]').first().click();
     await page.getByTestId('task-description').fill(text);
-    if (owner) await page.getByTestId('task-owner').fill(owner);
+    if (owner) await page.getByTestId('task-owner').selectOption(owner);
     if (label) await page.getByTestId('task-label').selectOption({ label });
     if (priority) await page.getByTestId('task-priority').selectOption({ label: priority });
     await page.getByTestId('task-save').click();
@@ -456,7 +456,7 @@ test('Globale Einstellungen: Owner und Defaults', async ({ cleanPage: page }) =>
   // Owner-Datalist im Task-Modal enthält den globalen Owner
   await page.locator('[data-testid^="lane-add-"]').first().click();
   await expect(page.getByTestId('task-dialog')).toBeVisible();
-  const options = await page.locator('#owner-options option').evaluateAll(els => els.map(e => (e as HTMLOptionElement).value));
+  const options = await page.getByTestId('task-owner').locator('option').evaluateAll(els => els.map(e => (e as HTMLOptionElement).value));
   expect(options).toContain('zed');
 });
 

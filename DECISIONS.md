@@ -37,3 +37,16 @@ Unklarheiten wurden einfach gelöst; hier die Liste:
     `executablePath`/`LD_LIBRARY_PATH` gestartet (siehe verify.sh).
 13. **`go run ./cmd/server` ohne Konfiguration** startet mit leerer DB und
     ohne weitere Schritte (Verzeichnis `data/` wird automatisch angelegt).
+## MCP-Agent-Rolle (Owner)
+
+- Owner sind global (`settings.global.owners`); jedes Projekt hat eine eigene
+  Owner-Liste (`project_owners`), die beim Anlegen aus den globalen Ownern geseedet
+  wird und in den Projekteinstellungen per Checkboxen gepflegt wird.
+- UI: Owner überall als Select aus der Projekt-Owner-Liste (Task-Modal, Board-Filter),
+  kein Freitext-Input mehr.
+- MCP-Client schlüpft in die Owner-Rolle: Tool `set_agent(agent)` setzt den Agent
+  (stdio: pro Verbindung/Prozess, HTTP: prozessweit); alternativ `agent`-Parameter
+  pro Aufruf. `get_tasks(agent?)` liefert die Tasks dieses Owners; `create_task`
+  setzt ohne Owner-Parameter den aktuellen Agent als Owner.
+- Begründung: das go-sdk stellt dem Tool-Handler keine Session-ID bereit;
+  sessiongebundener Agent-Zustand wäre nur über Workarounds sauber machbar.
