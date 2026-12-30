@@ -95,3 +95,11 @@
 
   document.addEventListener("DOMContentLoaded", initBoard);
 })();
+  // Lösch-Modal: Bestätigung erst bei exakt getipptem Projektnamen
+  document.addEventListener('input', function (e) {
+    var input = e.target;
+    if (input && input.getAttribute('data-testid') === 'delete-project-name') {
+      var confirm = document.getElementById('delete-project-confirm');
+      if (confirm) confirm.disabled = input.value !== input.getAttribute('data-expected');
+    }
+  });

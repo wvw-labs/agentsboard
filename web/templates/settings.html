@@ -167,3 +167,23 @@
     <button type="submit" class="btn small primary" data-testid="priority-add">Hinzufügen</button>
   </form>
 </section>
+
+<section class="settings-section danger-zone" data-testid="settings-danger">
+  <h2>Gefahrenzone</h2>
+  <p class="muted">Löscht das Projekt „{{.Board.Project.Name}}“ ({{.Board.Project.Key}}) mit allen Lanes, Labels, Modulen, Prioritäten und Tasks.</p>
+  <button class="btn danger" type="button" data-testid="delete-project-open"
+          onclick="document.getElementById('delete-project-dialog').showModal()">Projekt löschen</button>
+</section>
+
+<dialog id="delete-project-dialog" data-testid="delete-project-dialog" aria-labelledby="delete-project-title">
+  <form hx-post="/projects/{{.Board.Project.ID}}/delete" hx-swap="none">
+    <h2 id="delete-project-title">Projekt löschen</h2>
+    <p class="muted">Tippe zur Bestätigung den Namen ein: <strong>{{.Board.Project.Name}}</strong></p>
+    <input type="text" data-testid="delete-project-name" data-expected="{{.Board.Project.Name}}"
+           placeholder="{{.Board.Project.Name}}" autocomplete="off">
+    <div class="dialog-actions">
+      <button type="button" class="btn ghost" onclick="document.getElementById('delete-project-dialog').close()">Abbrechen</button>
+      <button type="submit" class="btn danger" id="delete-project-confirm" data-testid="delete-project-confirm" disabled>Löschen</button>
+    </div>
+  </form>
+</dialog>

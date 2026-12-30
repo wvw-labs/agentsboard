@@ -199,3 +199,9 @@ dialog input, dialog textarea, dialog select { width: 100%; }
 .lane-row form { display: flex; gap: .4rem; align-items: center; margin: 0; }
 .lane-row input[type=text] { width: 170px; }
 .form-actions { margin-top: .7rem; }
+
+/* Dashboard-Karte als Ganzes klickbar */
+a.project-card { display: block; text-decoration: none; color: inherit; cursor: pointer; }
+a.project-card:hover { border-color: var(--accent); }
+.icon-btn { font-size: 1.1rem; line-height: 1; padding: .45rem .6rem; }
+.danger-zone { border-color: var(--danger); }

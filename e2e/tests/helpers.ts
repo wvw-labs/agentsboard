@@ -31,7 +31,7 @@ export async function createProject(page: Page, name: string) {
   await expect(page.locator('[data-testid^="project-card-"]').first()).toBeVisible();
   // zum Board des neuen Projekts (letztes Projekt)
   const card = page.locator('[data-testid^="project-card-"]').last();
-  await card.locator('a[href^="/projects/"]').first().click();
+  await card.click();
   await expect(page.getByTestId('board')).toBeVisible();
 }
 

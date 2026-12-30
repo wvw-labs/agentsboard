@@ -8,7 +8,7 @@ test('Projekt anlegen und Defaults sehen', async ({ cleanPage: page }) => {
   await expect(page.locator('[data-testid^="project-card-"]').first()).toBeVisible();
 
   const card = page.locator('[data-testid^="project-card-"]').last();
-  await card.locator('a[href^="/projects/"]').first().click();
+  await card.click();
   await expect(page.getByTestId('board')).toBeVisible();
 
   // Lanes-Defaults
@@ -397,4 +397,21 @@ test('per MCP erstellter Task erscheint im Board', async ({ cleanPage: page }) =
   await page.reload();
   await expect(page.locator('.card', { hasText: 'Via MCP angelegt' })).toBeVisible();
   await expect(page.locator('.card', { hasText: 'Via MCP angelegt' }).locator('.owner')).toHaveText('mcp-bot');
+});
+test('Projekt löschen über Bestätigungs-Modal', async ({ cleanPage: page }) => {
+  await createProject(page, 'Delete Me');
+  const pid = projectIdFromUrl(page);
+  await page.getByTestId('open-settings').click();
+  await page.getByTestId('delete-project-open').click();
+  await expect(page.getByTestId('delete-project-dialog')).toBeVisible();
+  // Bestätigung erst nach exaktem Namen
+  const confirm = page.getByTestId('delete-project-confirm');
+  await expect(confirm).toBeDisabled();
+  await page.getByTestId('delete-project-name').fill('Delete');
+  await expect(confirm).toBeDisabled();
+  await page.getByTestId('delete-project-name').fill('Delete Me');
+  await expect(confirm).toBeEnabled();
+  await confirm.click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.locator(`[data-testid="project-card-${pid}"]`)).toHaveCount(0);
 });

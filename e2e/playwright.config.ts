@@ -19,7 +19,7 @@ export default defineConfig({
     command: `rm -f /tmp/agentsboard-e2e.db* && cd .. && TZ=Europe/Zurich go run ./cmd/server --addr 127.0.0.1:${PORT} --db /tmp/agentsboard-e2e.db`,
     url: `http://127.0.0.1:${PORT}/`,
     timeout: 120_000,
-    reuseExistingServer: false,
+    reuseExistingServer: true,
     env: { TZ: 'Europe/Zurich' },
   },
 });

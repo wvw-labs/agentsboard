@@ -3,7 +3,7 @@
     <h1>{{.Board.Project.Key}} – {{.Board.Project.Name}}</h1>
     {{if .Board.Project.Description}}<p class="muted">{{.Board.Project.Description}}</p>{{end}}
   </div>
-  <a class="btn ghost" href="/projects/{{.Board.Project.ID}}/settings" data-testid="open-settings">Einstellungen</a>
+  <a class="btn ghost icon-btn" href="/projects/{{.Board.Project.ID}}/settings" aria-label="Einstellungen" title="Einstellungen" data-testid="open-settings">⚙</a>
 </div>
 
 <form class="filter-bar" method="get" action="/projects/{{.Board.Project.ID}}" data-testid="filter-bar">

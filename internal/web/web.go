@@ -226,7 +226,9 @@ func (s *Server) deleteProject(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), statusFor(err))
 		return
 	}
-	refresh(w)
+	// Nach dem Löschen zurück zum Dashboard
+	w.Header().Set("Hx-Location", "/")
+	w.WriteHeader(http.StatusOK)
 }
 
 func statusFor(err error) int {

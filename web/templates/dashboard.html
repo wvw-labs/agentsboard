@@ -8,12 +8,11 @@
 
 <div class="project-grid" data-testid="project-grid">
 {{range .Projects}}
-  <article class="project-card" data-testid="project-card-{{.ID}}">
+  <a class="project-card" href="/projects/{{.ID}}" data-testid="project-card-{{.ID}}">
     <div class="project-card-head">
       <span class="project-key">{{.Key}}</span>
-      <a class="btn ghost small" href="/projects/{{.ID}}">Board →</a>
     </div>
-    <h2><a href="/projects/{{.ID}}">{{.Name}}</a></h2>
+    <h2>{{.Name}}</h2>
     {{if .Description}}<p class="muted">{{.Description}}</p>{{end}}
     <div class="progress" role="img" aria-label="Fortschritt {{percent .Progress}} Prozent">
       <div class="progress-bar" style="width: {{percent .Progress}}%"></div>
@@ -23,13 +22,7 @@
       <span data-testid="project-open-{{.ID}}">{{.OpenTasks}} offen</span> ·
       <span class="{{if gt .OverdueTasks 0}}overdue{{end}}" data-testid="project-overdue-{{.ID}}">{{.OverdueTasks}} überfällig</span>
     </p>
-    <div class="card-actions">
-      <a class="btn ghost small" href="/projects/{{.ID}}/settings">Einstellungen</a>
-      <button class="btn danger small" type="button" data-testid="delete-project-{{.ID}}"
-              hx-post="/projects/{{.ID}}/delete"
-              hx-confirm="Projekt „{{.Name}}“ wirklich löschen? Alle Tasks gehen verloren.">Löschen</button>
-    </div>
-  </article>
+  </a>
 {{else}}
   <p class="muted" data-testid="no-projects">Noch keine Projekte. Lege eines an!</p>
 {{end}}
