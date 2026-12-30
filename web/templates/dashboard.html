@@ -1,0 +1,50 @@
+<div class="page-head">
+  <h1>Projekte</h1>
+  <button class="btn primary" type="button" data-testid="new-project-open"
+          onclick="document.getElementById('project-dialog').showModal()">+ Neues Projekt</button>
+</div>
+
+{{if .FormError}}<p class="error-banner" role="alert">{{.FormError}}</p>{{end}}
+
+<div class="project-grid" data-testid="project-grid">
+{{range .Projects}}
+  <article class="project-card" data-testid="project-card-{{.ID}}">
+    <div class="project-card-head">
+      <span class="project-key">{{.Key}}</span>
+      <a class="btn ghost small" href="/projects/{{.ID}}">Board →</a>
+    </div>
+    <h2><a href="/projects/{{.ID}}">{{.Name}}</a></h2>
+    {{if .Description}}<p class="muted">{{.Description}}</p>{{end}}
+    <div class="progress" role="img" aria-label="Fortschritt {{percent .Progress}} Prozent">
+      <div class="progress-bar" style="width: {{percent .Progress}}%"></div>
+    </div>
+    <p class="stats">
+      <span data-testid="project-total-{{.ID}}">{{.TotalTasks}} Tasks</span> ·
+      <span data-testid="project-open-{{.ID}}">{{.OpenTasks}} offen</span> ·
+      <span class="{{if gt .OverdueTasks 0}}overdue{{end}}" data-testid="project-overdue-{{.ID}}">{{.OverdueTasks}} überfällig</span>
+    </p>
+    <div class="card-actions">
+      <a class="btn ghost small" href="/projects/{{.ID}}/settings">Einstellungen</a>
+      <button class="btn danger small" type="button" data-testid="delete-project-{{.ID}}"
+              hx-post="/projects/{{.ID}}/delete"
+              hx-confirm="Projekt „{{.Name}}“ wirklich löschen? Alle Tasks gehen verloren.">Löschen</button>
+    </div>
+  </article>
+{{else}}
+  <p class="muted" data-testid="no-projects">Noch keine Projekte. Lege eines an!</p>
+{{end}}
+</div>
+
+<dialog id="project-dialog" data-testid="project-dialog" aria-labelledby="project-dialog-title">
+  <form method="post" action="/projects" hx-post="/projects" hx-swap="none">
+    <h2 id="project-dialog-title">Neues Projekt</h2>
+    <label for="project-name">Name</label>
+    <input id="project-name" name="name" required data-testid="project-name" value="{{.FormName}}">
+    <label for="project-desc">Beschreibung</label>
+    <textarea id="project-desc" name="description" data-testid="project-description">{{.FormDesc}}</textarea>
+    <div class="dialog-actions">
+      <button type="button" class="btn ghost" onclick="document.getElementById('project-dialog').close()">Abbrechen</button>
+      <button type="submit" class="btn primary" data-testid="project-create">Anlegen</button>
+    </div>
+  </form>
+</dialog>

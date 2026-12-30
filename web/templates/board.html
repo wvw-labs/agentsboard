@@ -1,0 +1,86 @@
+<div class="page-head">
+  <div>
+    <h1>{{.Board.Project.Key}} – {{.Board.Project.Name}}</h1>
+    {{if .Board.Project.Description}}<p class="muted">{{.Board.Project.Description}}</p>{{end}}
+  </div>
+  <a class="btn ghost" href="/projects/{{.Board.Project.ID}}/settings" data-testid="open-settings">Einstellungen</a>
+</div>
+
+<form class="filter-bar" method="get" action="/projects/{{.Board.Project.ID}}" data-testid="filter-bar">
+  <label class="filter-field">Owner
+    <select name="owner" data-testid="filter-owner">
+      <option value="">alle</option>
+      {{range .Owners}}<option value="{{.}}" {{if eq . $.Filters.Owner}}selected{{end}}>{{.}}</option>{{end}}
+    </select>
+  </label>
+  <label class="filter-field">Label
+    <select name="label" data-testid="filter-label">
+      <option value="">alle</option>
+      {{range .Board.Labels}}<option value="{{.Name}}" {{if eq .Name $.Filters.Label}}selected{{end}}>{{.Name}}</option>{{end}}
+    </select>
+  </label>
+  <label class="filter-field">Modul
+    <select name="module" data-testid="filter-module">
+      <option value="">alle</option>
+      {{range .Board.Modules}}<option value="{{.Name}}" {{if eq .Name $.Filters.Module}}selected{{end}}>{{.Name}}</option>{{end}}
+    </select>
+  </label>
+  <label class="filter-field">Priorität
+    <select name="priority" data-testid="filter-priority">
+      <option value="">alle</option>
+      {{range .Board.Priorities}}<option value="{{.Name}}" {{if eq .Name $.Filters.Priority}}selected{{end}}>{{.Name}}</option>{{end}}
+    </select>
+  </label>
+  <label class="filter-field">Status
+    <select name="status" data-testid="filter-status">
+      <option value="">alle</option>
+      <option value="open" {{if eq "open" $.Filters.Status}}selected{{end}}>offen</option>
+      <option value="done" {{if eq "done" $.Filters.Status}}selected{{end}}>erledigt</option>
+      {{range .Board.Lanes}}<option value="{{.Name}}" {{if eq .Name $.Filters.Status}}selected{{end}}>{{.Name}}</option>{{end}}
+    </select>
+  </label>
+  <label class="filter-field">Text
+    <input type="search" name="text" value="{{.Filters.Text}}" data-testid="filter-text">
+  </label>
+  <label class="filter-check"><input type="checkbox" name="overdue" value="1" {{if .Filters.Overdue}}checked{{end}} data-testid="filter-overdue"> nur überfällig</label>
+  <button class="btn" type="submit" data-testid="filter-apply">Filtern</button>
+  {{if .HasFilter}}<a class="btn ghost" href="/projects/{{.Board.Project.ID}}">Zurücksetzen</a>{{end}}
+</form>
+
+<div class="board" data-testid="board">
+{{range .Board.Lanes}}
+  <section class="lane {{if .IsDone}}lane-done{{end}}" data-testid="lane-{{.ID}}" data-lane-id="{{.ID}}">
+    <header class="lane-head">
+      <h2>{{.Name}} <span class="lane-count">{{index $.LaneCounts .ID}}</span></h2>
+      <button class="btn ghost small" type="button" data-testid="lane-add-{{.ID}}"
+              onclick="openTaskDialog({{$.Board.Project.ID}}, {{.ID}}, 0)">+ Task</button>
+    </header>
+    <div class="lane-list" data-lane-id="{{.ID}}" data-testid="lane-list-{{.ID}}">
+      {{$laneID := .ID}}
+      {{range $.Tasks}}{{if eq .LaneID $laneID}}
+      <article class="card {{if .Overdue}}card-overdue{{end}}"
+               data-task-id="{{.ID}}" data-testid="task-{{.ID}}">
+        <div class="card-top">
+          <span class="card-key">{{.Key}}</span>
+          {{if .LabelID}}<span class="badge" style="background: {{.LabelColor}}">{{.LabelName}}</span>{{end}}
+          {{if .PriorityID}}<span class="badge prio" style="border-color: {{.PriorityColor}}">{{.PriorityName}}</span>{{end}}
+        </div>
+        <p class="card-desc">{{.Description}}</p>
+        <div class="card-meta">
+          {{if .Owner}}<span class="owner" data-testid="task-owner-{{.ID}}">{{.Owner}}</span>{{end}}
+          {{if .ModuleID}}<span class="module-tag">{{.ModuleName}}</span>{{end}}
+          {{if .DueDate}}<span class="due {{if .Overdue}}overdue{{end}}">{{dateUI .DueDate}}</span>{{end}}
+        </div>
+        <div class="card-actions">
+          <button class="btn ghost small" type="button" data-testid="task-edit-{{.ID}}"
+                  hx-get="/projects/{{$.Board.Project.ID}}/tasks/{{.ID}}/edit"
+                  hx-target="#modal-slot" hx-swap="outerHTML">Bearbeiten</button>
+        </div>
+      </article>
+      {{end}}{{end}}
+    </div>
+  </section>
+{{end}}
+</div>
+
+<div id="modal-slot" data-testid="modal-slot"></div>

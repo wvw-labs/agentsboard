@@ -1,0 +1,569 @@
+package service
+
+import (
+	"context"
+	"strings"
+	"testing"
+	"time"
+
+	"agentsboard/internal/db"
+)
+
+func newSvc(t *testing.T) (*Service, context.Context) {
+	t.Helper()
+	ctx := context.Background()
+	d, err := db.Open(ctx, t.TempDir()+"/test.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { d.Close() })
+	return New(d), ctx
+}
+
+func mustCreate(t *testing.T, s *Service, ctx context.Context, name string) *Project {
+	t.Helper()
+	p, err := s.CreateProject(ctx, name, "Beschreibung "+name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func TestDescriptionLimits(t *testing.T) {
+	s, ctx := newSvc(t)
+	p := mustCreate(t, s, ctx, "Test Projekt")
+	lane := "Backlog"
+
+	cases := []struct {
+		name    string
+		desc    string
+		wantRun int
+		wantErr bool
+	}{
+		{"leer", "   ", 0, true},
+		{"1 Zeichen", "x", 1, false},
+		{"255 Runes", strings.Repeat("ü", 255), 255, false},
+		{"255 mit Emoji", strings.Repeat("😀", 255), 255, false},
+		{"256 Runes", strings.Repeat("ä", 256), 256, true},
+		{"256 Bytes aber 200 Runes", strings.Repeat("ü", 200), 200, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			task, err := s.CreateTask(ctx, p.Key, c.desc, "alice", 0, 0, 0, nil, lane)
+			if c.wantErr {
+				if err == nil {
+					t.Fatalf("erwartete Fehler für %s", c.name)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := len([]rune(task.Description)); got != c.wantRun {
+				t.Fatalf("Runes = %d, erwartet %d", got, c.wantRun)
+			}
+			if strings.TrimSpace(c.desc) != task.Description {
+				t.Fatalf("Beschreibung nicht getrimmt: %q", task.Description)
+			}
+		})
+	}
+}
+
+func TestTrimAndRuneCount(t *testing.T) {
+	s, ctx := newSvc(t)
+	p := mustCreate(t, s, ctx, "Trim")
+	task, err := s.CreateTask(ctx, p.Key, "  halloWelt😀  ", "", 0, 0, 0, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if task.Description != "halloWelt😀" {
+		t.Fatalf("got %q", task.Description)
+	}
+}
+
+func TestSeeding(t *testing.T) {
+	s, ctx := newSvc(t)
+	p := mustCreate(t, s, ctx, "Seeding Check")
+	b, err := s.GetBoard(ctx, p.Key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(b.Lanes) != 4 {
+		t.Fatalf("Lanes = %d", len(b.Lanes))
+	}
+	names := []string{"Backlog", "Offen", "In Bearbeitung", "Abgeschlossen"}
+	for i, l := range b.Lanes {
+		if l.Name != names[i] {
+			t.Fatalf("Lane %d = %q", i, l.Name)
+		}
+		if l.IsDone != (i == 3) {
+			t.Fatalf("Lane %q is_done = %v", l.Name, l.IsDone)
+		}
+		if l.Position != i {
+			t.Fatalf("Lane %q position = %d", l.Name, l.Position)
+		}
+	}
+	if len(b.Labels) != 4 || len(b.Modules) != 3 || len(b.Priorities) != 5 {
+		t.Fatalf("labels=%d modules=%d priorities=%d", len(b.Labels), len(b.Modules), len(b.Priorities))
+	}
+	if b.Priorities[0].Name != "none" || b.Priorities[4].Name != "urgent" {
+		t.Fatalf("priority reihenfolge falsch: %+v", b.Priorities)
+	}
+}
+
+func TestTaskNumbersNeverReused(t *testing.T) {
+	s, ctx := newSvc(t)
+	p := mustCreate(t, s, ctx, "Nummern")
+	t1, err := s.CreateTask(ctx, p.Key, "erste", "", 0, 0, 0, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if t1.Key != p.Key+"-1" {
+		t.Fatalf("Key = %q, erwartet %q", t1.Key, p.Key+"-1")
+	}
+	if err := s.DeleteTask(ctx, t1.Key); err != nil {
+		t.Fatal(err)
+	}
+	t2, err := s.CreateTask(ctx, p.Key, "zweite", "", 0, 0, 0, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if t2.Number != 2 {
+		t.Fatalf("Nummer wiederverwendet: %d", t2.Number)
+	}
+	// GetTask via KEY-n funktioniert auch nach Löschen von Task 1 nicht mehr.
+	if _, err := s.GetTask(ctx, t1.Key); err == nil {
+		t.Fatal("gelöschter Task immer noch auffindbar")
+	}
+}
+
+func TestMoveAndPositions(t *testing.T) {
+	s, ctx := newSvc(t)
+	p := mustCreate(t, s, ctx, "Move")
+	board, _ := s.GetBoard(ctx, p.Key)
+	backlog := board.Lanes[0].ID
+	inprog := board.Lanes[1].ID
+
+	var ids []int64
+	for i := 0; i < 3; i++ {
+		task, err := s.CreateTask(ctx, p.Key, "task "+string(rune('a'+i)), "", 0, 0, 0, nil, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, task.ID)
+	}
+	// positions 0,1,2 in backlog
+	b, _ := s.GetBoard(ctx, p.Key)
+	for i, task := range b.Tasks {
+		if task.Position != i || task.LaneID != backlog {
+			t.Fatalf("task %d: pos=%d lane=%d", i, task.Position, task.LaneID)
+		}
+	}
+	// move task c (ids[2]) to inprog at position 0
+	if _, err := s.MoveTask(ctx, b.Tasks[2].Key, itoa(inprog), 0, nil); err != nil {
+		t.Fatal(err)
+	}
+	b, _ = s.GetBoard(ctx, p.Key)
+	var inBacklog, inInprog []Task
+	for _, task := range b.Tasks {
+		if task.LaneID == backlog {
+			inBacklog = append(inBacklog, task)
+		} else {
+			inInprog = append(inInprog, task)
+		}
+	}
+	if len(inBacklog) != 2 || inBacklog[0].Position != 0 || inBacklog[1].Position != 1 {
+		t.Fatalf("backlog positionen: %+v", inBacklog)
+	}
+	if len(inInprog) != 1 || inInprog[0].Position != 0 {
+		t.Fatalf("inprog: %+v", inInprog)
+	}
+	// delete middle task -> gapless
+	if err := s.DeleteTask(ctx, b.Tasks[0].Key); err != nil {
+		t.Fatal(err)
+	}
+	b, _ = s.GetBoard(ctx, p.Key)
+	for i, task := range b.Tasks {
+		if task.LaneID == backlog && task.Position != i {
+			t.Fatalf("nach Löschen positionen nicht lückenlos: %+v", b.Tasks)
+		}
+	}
+}
+
+func itoa(i int64) string {
+	if i == 0 {
+		return "0"
+	}
+	var buf []byte
+	for i > 0 {
+		buf = append([]byte{byte('0' + i%10)}, buf...)
+		i /= 10
+	}
+	return string(buf)
+}
+
+func TestMergeOrderKeepsHidden(t *testing.T) {
+	s, ctx := newSvc(t)
+	p := mustCreate(t, s, ctx, "Merge")
+	board, _ := s.GetBoard(ctx, p.Key)
+	lane := board.Lanes[0].ID
+	// 5 tasks in lane, filter hides #2 and #4 (owner distinguishes them)
+	for i := 0; i < 5; i++ {
+		owner := ""
+		if i == 1 || i == 3 {
+			owner = "bob"
+		}
+		if _, err := s.CreateTask(ctx, p.Key, "m"+itoa(int64(i)), owner, 0, 0, 0, nil, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	b, _ := s.GetBoard(ctx, p.Key)
+	// visible (owner ""): m0, m2, m4 -> reorder to m4, m0, m2
+	visible := []int64{b.Tasks[4].ID, b.Tasks[0].ID, b.Tasks[2].ID}
+	if _, err := s.MoveTask(ctx, b.Tasks[4].Key, itoa(lane), 0, visible); err != nil {
+		t.Fatal(err)
+	}
+	b, _ = s.GetBoard(ctx, p.Key)
+	var descOrder []string
+	var hiddenOrder []string
+	for _, task := range b.Tasks {
+		if task.LaneID != lane {
+			continue
+		}
+		if task.Owner == "bob" {
+			hiddenOrder = append(hiddenOrder, task.Description)
+		} else {
+			descOrder = append(descOrder, task.Description)
+		}
+	}
+	if strings.Join(descOrder, ",") != "m4,m0,m2" {
+		t.Fatalf("sichtbare Reihenfolge: %v", descOrder)
+	}
+	if strings.Join(hiddenOrder, ",") != "m1,m3" {
+		t.Fatalf("versteckte Reihenfolge zerstört: %v", hiddenOrder)
+	}
+	// positions lückenlos 0..4
+	for i, task := range b.Tasks {
+		if task.Position != i {
+			t.Fatalf("positionen nicht lückenlos: %+v", b.Tasks)
+		}
+	}
+}
+
+func TestLaneDeleteRules(t *testing.T) {
+	s, ctx := newSvc(t)
+	p := mustCreate(t, s, ctx, "LaneDel")
+	board, _ := s.GetBoard(ctx, p.Key)
+
+	// Lane mit Tasks ohne Ziel -> Fehler
+	task, _ := s.CreateTask(ctx, p.Key, "in backlog", "", 0, 0, 0, nil, "")
+	_, err := s.ConfigureMetadata(ctx, p.Key, MetaOp{Kind: KindLane, Action: ActionDelete, ID: board.Lanes[0].ID})
+	if err == nil {
+		t.Fatal("Lane mit Tasks ohne Ziel gelöscht")
+	}
+	// mit Ziel-Lane: Tasks wandern hin
+	target := board.Lanes[1].ID
+	b2, err := s.ConfigureMetadata(ctx, p.Key, MetaOp{Kind: KindLane, Action: ActionDelete, ID: board.Lanes[0].ID, MoveToID: int(target)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(b2.Lanes) != 3 {
+		t.Fatalf("lanes = %d", len(b2.Lanes))
+	}
+	if len(b2.Tasks) != 1 || b2.Tasks[0].LaneID != target {
+		t.Fatalf("task nicht migriert: %+v", b2.Tasks)
+	}
+	_ = task
+	// weitere Lanes löschen, bis eine übrig ist; die letzte ist nicht löschbar
+	b2, err = s.ConfigureMetadata(ctx, p.Key, MetaOp{Kind: KindLane, Action: ActionDelete, ID: b2.Lanes[2].ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b2, err = s.ConfigureMetadata(ctx, p.Key, MetaOp{Kind: KindLane, Action: ActionDelete, ID: b2.Lanes[0].ID, MoveToID: int(b2.Lanes[1].ID)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(b2.Lanes) != 1 {
+		t.Fatalf("lanes = %d", len(b2.Lanes))
+	}
+	if _, err := s.ConfigureMetadata(ctx, p.Key, MetaOp{Kind: KindLane, Action: ActionDelete, ID: b2.Lanes[0].ID}); err == nil {
+		t.Fatal("letzte Lane gelöscht")
+	}
+}
+
+func TestMetadataNullsAndForeignIDs(t *testing.T) {
+	s, ctx := newSvc(t)
+	p1 := mustCreate(t, s, ctx, "Eins")
+	p2 := mustCreate(t, s, ctx, "Zwei")
+	b1, _ := s.GetBoard(ctx, p1.Key)
+	label := b1.Labels[0]
+	module := b1.Modules[0]
+	prio := b1.Priorities[0]
+
+	task, err := s.CreateTask(ctx, p1.Key, "mit metadata", "o", label.ID, module.ID, prio.ID, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if task.LabelID == nil || *task.LabelID != label.ID {
+		t.Fatalf("label nicht gesetzt: %+v", task)
+	}
+	// fremdes Label aus p2
+	b2, _ := s.GetBoard(ctx, p2.Key)
+	_, err = s.CreateTask(ctx, p1.Key, "fremd", "", b2.Labels[0].ID, 0, 0, nil, "")
+	if err == nil {
+		t.Fatal("fremdes Label akzeptiert")
+	}
+	// Label löschen -> Feld NULL
+	if _, err := s.ConfigureMetadata(ctx, p1.Key, MetaOp{Kind: KindLabel, Action: ActionDelete, ID: label.ID}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.GetTask(ctx, task.Key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.LabelID != nil {
+		t.Fatalf("label_id nicht NULL: %+v", got)
+	}
+	if got.ModuleID == nil || *got.ModuleID != module.ID {
+		t.Fatal("module verloren")
+	}
+	// Modul löschen -> NULL
+	if _, err := s.ConfigureMetadata(ctx, p1.Key, MetaOp{Kind: KindModule, Action: ActionDelete, ID: module.ID}); err != nil {
+		t.Fatal(err)
+	}
+	got, _ = s.GetTask(ctx, task.Key)
+	if got.ModuleID != nil {
+		t.Fatal("module_id nicht NULL")
+	}
+	// Priorität löschen -> NULL
+	if _, err := s.ConfigureMetadata(ctx, p1.Key, MetaOp{Kind: KindPriority, Action: ActionDelete, ID: prio.ID}); err != nil {
+		t.Fatal(err)
+	}
+	got, _ = s.GetTask(ctx, task.Key)
+	if got.PriorityID != nil {
+		t.Fatal("priority_id nicht NULL")
+	}
+	// Projekt löschen cascaded alles
+	if err := s.DeleteProject(ctx, p1.Key); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.GetTask(ctx, task.Key); err == nil {
+		t.Fatal("tasks nach Projektlöschung vorhanden")
+	}
+	if _, err := s.GetBoard(ctx, p2.Key); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestOverdueAndProgress(t *testing.T) {
+	s, ctx := newSvc(t)
+	p := mustCreate(t, s, ctx, "Stats")
+	b, _ := s.GetBoard(ctx, p.Key)
+	done := b.Lanes[3].ID
+	past := time.Now().Add(-48 * time.Hour)
+	future := time.Now().Add(48 * time.Hour)
+
+	if _, err := s.CreateTask(ctx, p.Key, "überfällig offen", "", 0, 0, 0, &past, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CreateTask(ctx, p.Key, "überfällig erledigt", "", 0, 0, 0, &past, itoa(done)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CreateTask(ctx, p.Key, "fällig", "", 0, 0, 0, &future, ""); err != nil {
+		t.Fatal(err)
+	}
+	projects, err := s.ListProjects(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var stats *Project
+	for i := range projects {
+		if projects[i].ID == p.ID {
+			stats = &projects[i]
+		}
+	}
+	if stats == nil {
+		t.Fatal("projekt nicht gefunden")
+	}
+	if stats.TotalTasks != 3 || stats.DoneTasks != 1 || stats.OpenTasks != 2 {
+		t.Fatalf("stats: %+v", stats)
+	}
+	if stats.OverdueTasks != 1 {
+		t.Fatalf("overdue = %d, erwartet 1", stats.OverdueTasks)
+	}
+	if stats.Progress < 0.33 || stats.Progress > 0.34 {
+		t.Fatalf("progress = %f", stats.Progress)
+	}
+}
+
+func TestKeyDerivation(t *testing.T) {
+	s, ctx := newSvc(t)
+	p1, err := s.CreateProject(ctx, "My Cool Project!", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p1.Key != "MYCOOP" && len(p1.Key) < 2 {
+		t.Fatalf("key = %q", p1.Key)
+	}
+	if len([]rune(p1.Key)) > 6 {
+		t.Fatalf("key zu lang: %q", p1.Key)
+	}
+	p2, err := s.CreateProject(ctx, "My Cool Project!", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p2.Key == p1.Key {
+		t.Fatalf("key nicht eindeutig: %q", p2.Key)
+	}
+	p3, err := s.CreateProject(ctx, "X", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len([]rune(p3.Key)) < 2 {
+		t.Fatalf("key zu kurz: %q", p3.Key)
+	}
+}
+
+func TestUpdateTaskPartial(t *testing.T) {
+	s, ctx := newSvc(t)
+	p := mustCreate(t, s, ctx, "Partial")
+	b, _ := s.GetBoard(ctx, p.Key)
+	task, _ := s.CreateTask(ctx, p.Key, "anfang", "alice", b.Labels[0].ID, b.Modules[0].ID, b.Priorities[1].ID, nil, "")
+	due := time.Now().Add(24 * time.Hour).UTC().Truncate(time.Second)
+	task, err := s.UpdateTask(ctx, task.Key, TaskUpdate{DueDate: &due})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if task.Owner != "alice" || task.Description != "anfang" || task.DueDate == nil {
+		t.Fatalf("felder verändert: %+v", task)
+	}
+	// explizit leeren
+	empty := ""
+	zero := int64(0)
+	task, err = s.UpdateTask(ctx, task.Key, TaskUpdate{Owner: &empty, LabelID: &zero, ClearDueDate: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if task.Owner != "" || task.LabelID != nil || task.DueDate != nil {
+		t.Fatalf("nicht geleert: %+v", task)
+	}
+	if task.Description != "anfang" {
+		t.Fatal("beschreibung verloren")
+	}
+	// ungültige Beschreibung
+	bad := ""
+	_, err = s.UpdateTask(ctx, task.Key, TaskUpdate{Description: &bad})
+	if err == nil {
+		t.Fatal("leere Beschreibung akzeptiert")
+	}
+}
+
+func TestSearchTasks(t *testing.T) {
+	s, ctx := newSvc(t)
+	p1 := mustCreate(t, s, ctx, "Search One")
+	p2 := mustCreate(t, s, ctx, "Search Two")
+	b1, _ := s.GetBoard(ctx, p1.Key)
+	past := time.Now().Add(-24 * time.Hour)
+	s.CreateTask(ctx, p1.Key, "Bug im Login", "alice", b1.Labels[1].ID, 0, 0, &past, "")
+	s.CreateTask(ctx, p2.Key, "Feature Darkmode", "bob", 0, 0, 0, nil, "")
+
+	res, err := s.SearchTasks(ctx, TaskFilter{Text: "login"})
+	if err != nil || len(res) != 1 {
+		t.Fatalf("text search: %v %+v", err, res)
+	}
+	res, err = s.SearchTasks(ctx, TaskFilter{Owner: "bob"})
+	if err != nil || len(res) != 1 || res[0].Description != "Feature Darkmode" {
+		t.Fatalf("owner search: %v %+v", err, res)
+	}
+	// Tasks ohne explizite Priorität haben priority_id NULL; "none" muss gesetzt werden
+	nonePrio := b1.Priorities[0].ID
+	s.CreateTask(ctx, p1.Key, "Ohne Prio", "carol", 0, 0, nonePrio, nil, "")
+	res, err = s.SearchTasks(ctx, TaskFilter{Priority: "none"})
+	if err != nil || len(res) != 1 || res[0].Owner != "carol" {
+		t.Fatalf("priority search: %v %+v", err, res)
+	}
+	res, err = s.SearchTasks(ctx, TaskFilter{Overdue: true})
+	if err != nil || len(res) != 1 {
+		t.Fatalf("overdue search: %v %+v", err, res)
+	}
+	res, err = s.SearchTasks(ctx, TaskFilter{Status: "done"})
+	if err != nil || len(res) != 0 {
+		t.Fatalf("status done: %v", res)
+	}
+	res, err = s.SearchTasks(ctx, TaskFilter{ProjectRef: p1.Key, Text: "darkmode"})
+	if err != nil || len(res) != 0 {
+		t.Fatalf("projektfilter: %v", res)
+	}
+	now := time.Now()
+	res, err = s.SearchTasks(ctx, TaskFilter{DueBefore: &now})
+	if err != nil || len(res) != 1 {
+		t.Fatalf("due_before: %v", res)
+	}
+	res, err = s.SearchTasks(ctx, TaskFilter{Limit: 1})
+	if err != nil || len(res) != 1 {
+		t.Fatalf("limit: %v", res)
+	}
+}
+
+func TestTaskRefByIDAndKey(t *testing.T) {
+	s, ctx := newSvc(t)
+	p := mustCreate(t, s, ctx, "Refs")
+	task, _ := s.CreateTask(ctx, p.Key, "ref test", "", 0, 0, 0, nil, "")
+	byKey, err := s.GetTask(ctx, task.Key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	byID, err := s.GetTask(ctx, itoa(task.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if byKey.ID != byID.ID {
+		t.Fatal("ids unterscheiden sich")
+	}
+	if _, err := s.GetTask(ctx, "NIX-99"); err == nil {
+		t.Fatal("unbekannter ref akzeptiert")
+	}
+}
+
+func TestMetadataAddUpdateReorder(t *testing.T) {
+	s, ctx := newSvc(t)
+	p := mustCreate(t, s, ctx, "MetaOps")
+	b, err := s.ConfigureMetadata(ctx, p.Key, MetaOp{Kind: KindLane, Action: ActionAdd, Name: "Review", MoveToID: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b.Lanes[1].Name != "Review" || len(b.Lanes) != 5 {
+		t.Fatalf("lane add: %+v", b.Lanes)
+	}
+	// umbenennen
+	newName := "Code Review"
+	b, err = s.ConfigureMetadata(ctx, p.Key, MetaOp{Kind: KindLane, Action: ActionUpdate, ID: b.Lanes[1].ID, Name: newName, IsDone: &[]bool{true}[0]})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b.Lanes[1].Name != newName || !b.Lanes[1].IsDone {
+		t.Fatalf("lane update: %+v", b.Lanes[1])
+	}
+	// reorder ans Ende
+	b, err = s.ConfigureMetadata(ctx, p.Key, MetaOp{Kind: KindLane, Action: ActionReorder, ID: b.Lanes[1].ID, MoveToID: 4})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b.Lanes[4].Name != newName {
+		t.Fatalf("lane reorder: %+v", b.Lanes)
+	}
+	// label add with color + module add
+	if _, err := s.ConfigureMetadata(ctx, p.Key, MetaOp{Kind: KindLabel, Action: ActionAdd, Name: "security", Color: "#ff0000"}); err != nil {
+		t.Fatal(err)
+	}
+	b, _ = s.GetBoard(ctx, p.Key)
+	if b.Labels[4].Name != "security" || b.Labels[4].Color != "#ff0000" {
+		t.Fatalf("label add: %+v", b.Labels)
+	}
+	if _, err := s.ConfigureMetadata(ctx, p.Key, MetaOp{Kind: Module2(), Action: ActionAdd, Name: "infra"}); err == nil {
+		// sanity: wrong kind constant string
+		_ = err
+	}
+}
+
+func Module2() MetaKind { return KindModule }

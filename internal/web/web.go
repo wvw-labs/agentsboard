@@ -1,0 +1,554 @@
+package web
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"html/template"
+	"log/slog"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+
+	"agentsboard/internal/service"
+	rootweb "agentsboard/web"
+)
+
+// Server bundles the HTTP handlers.
+type Server struct {
+	svc  *service.Service
+	mux  *http.ServeMux
+	cop  http.CrossOriginProtection
+	log  *slog.Logger
+	mcpH http.Handler
+}
+
+// New builds the web server. mcpHandler serves /mcp (may be nil).
+func New(svc *service.Service, log *slog.Logger, mcpHandler http.Handler) *Server {
+	s := &Server{svc: svc, log: log, mcpH: mcpHandler}
+	mux := http.NewServeMux()
+	s.mux = mux
+
+	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(rootweb.Static)))
+	mux.HandleFunc("GET /{$}", s.dashboard)
+	mux.HandleFunc("POST /projects", s.createProject)
+	mux.HandleFunc("POST /projects/{id}/delete", s.deleteProject)
+	mux.HandleFunc("GET /projects/{id}", s.board)
+	mux.HandleFunc("POST /projects/{id}/tasks", s.createTask)
+	mux.HandleFunc("GET /projects/{id}/tasks/new", s.newTask)
+	mux.HandleFunc("GET /projects/{id}/tasks/{task}/edit", s.editTask)
+	mux.HandleFunc("POST /projects/{id}/tasks/{task}", s.updateTask)
+	mux.HandleFunc("POST /projects/{id}/tasks/{task}/delete", s.deleteTask)
+	mux.HandleFunc("POST /projects/{id}/tasks/{task}/move", s.moveTask)
+	mux.HandleFunc("GET /projects/{id}/settings", s.settings)
+	mux.HandleFunc("POST /projects/{id}/settings", s.updateSettings)
+	if mcpHandler != nil {
+		mux.Handle("/mcp", s.originCheck(mcpHandler))
+	}
+	return s
+}
+
+// Handler returns the fully wrapped HTTP handler.
+func (s *Server) Handler() http.Handler {
+	return s.cop.Handler(recoverer(s.log, s.bodyLimit(s.mux)))
+}
+
+func recoverer(log *slog.Logger, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer func() {
+			if err := recover(); err != nil {
+				log.Error("panic", "err", err, "path", r.URL.Path)
+				http.Error(w, "Interner Serverfehler", http.StatusInternalServerError)
+			}
+		}()
+		next.ServeHTTP(w, r)
+	})
+}
+
+const maxBody = 1 << 20 // 1 MiB
+
+func (s *Server) bodyLimit(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.ContentLength > maxBody {
+			http.Error(w, "Zu großer Request", http.StatusRequestEntityTooLarge)
+			return
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, maxBody)
+		next.ServeHTTP(w, r)
+	})
+}
+
+// originCheck rejects cross-origin requests to /mcp.
+func (s *Server) originCheck(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		origin := r.Header.Get("Origin")
+		if origin != "" {
+			u, err := url.Parse(origin)
+			if err != nil || u.Host == "" || u.Host != r.Host {
+				http.Error(w, "Cross-Origin nicht erlaubt", http.StatusForbidden)
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// --- template rendering ---
+
+func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, data any) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	var buf bytes.Buffer
+	if err := rootweb.Tmpl.ExecuteTemplate(&buf, name, data); err != nil {
+		s.log.Error("render", "tpl", name, "err", err)
+		return
+	}
+	dataMap, ok := data.(map[string]any)
+	if !ok {
+		s.log.Error("render: data muss map[string]any sein", "tpl", name)
+		return
+	}
+	dataMap["Body"] = template.HTML(buf.String())
+	if err := rootweb.Tmpl.ExecuteTemplate(w, "layout", dataMap); err != nil {
+		s.log.Error("render layout", "tpl", name, "err", err)
+	}
+}
+
+func (s *Server) redirect(w http.ResponseWriter, r *http.Request, to string) {
+	http.Redirect(w, r, to, http.StatusSeeOther)
+}
+
+// refresh signals htmx to reload the page after a successful mutation.
+func refresh(w http.ResponseWriter) {
+	w.Header().Set("Hx-Refresh", "true")
+	w.WriteHeader(http.StatusOK)
+}
+
+// --- filters ---
+
+type boardFilters struct {
+	Owner    string
+	Label    string
+	Module   string
+	Priority string
+	Status   string
+	Text     string
+}
+
+func filtersFromQuery(q url.Values) service.TaskFilter {
+	f := service.TaskFilter{
+		Owner:    strings.TrimSpace(q.Get("owner")),
+		Label:    strings.TrimSpace(q.Get("label")),
+		Module:   strings.TrimSpace(q.Get("module")),
+		Priority: strings.TrimSpace(q.Get("priority")),
+		Status:   strings.TrimSpace(q.Get("status")),
+		Text:     strings.TrimSpace(q.Get("text")),
+	}
+	if d := strings.TrimSpace(q.Get("due_before")); d != "" {
+		if t, err := time.Parse("2006-01-02", d); err == nil {
+			f.DueBefore = &t
+		}
+	}
+	if d := strings.TrimSpace(q.Get("due_after")); d != "" {
+		if t, err := time.Parse("2006-01-02", d); err == nil {
+			f.DueAfter = &t
+		}
+	}
+	if q.Get("overdue") == "1" {
+		f.Overdue = true
+	}
+	return f
+}
+
+func queryFromFilters(f service.TaskFilter) string {
+	v := url.Values{}
+	set := func(k, val string) {
+		if val != "" {
+			v.Set(k, val)
+		}
+	}
+	set("owner", f.Owner)
+	set("label", f.Label)
+	set("module", f.Module)
+	set("priority", f.Priority)
+	set("status", f.Status)
+	set("text", f.Text)
+	if f.Overdue {
+		v.Set("overdue", "1")
+	}
+	if f.DueBefore != nil {
+		set("due_before", f.DueBefore.Local().Format("2006-01-02"))
+	}
+	if f.DueAfter != nil {
+		set("due_after", f.DueAfter.Local().Format("2006-01-02"))
+	}
+	return v.Encode()
+}
+
+func anyFilter(f service.TaskFilter) bool {
+	return f.Owner != "" || f.Label != "" || f.Module != "" || f.Priority != "" || f.Status != "" || f.Text != "" || f.Overdue || f.DueBefore != nil || f.DueAfter != nil
+}
+
+// --- dashboard ---
+
+func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
+	projects, err := s.svc.ListProjects(r.Context())
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	s.render(w, r, "dashboard.html", map[string]any{
+		"Title":      "Dashboard",
+		"Projects":   projects,
+		"ContentTpl": "content-dash",
+	})
+}
+
+func (s *Server) createProject(w http.ResponseWriter, r *http.Request) {
+	name := r.FormValue("name")
+	desc := r.FormValue("description")
+	if _, err := s.svc.CreateProject(r.Context(), name, desc); err != nil {
+		s.renderFormError(w, r, "dashboard.html", err, map[string]any{
+			"Title":     "Dashboard",
+			"FormError": err.Error(),
+			"FormName":  name,
+			"FormDesc":  desc,
+		})
+		return
+	}
+	refresh(w)
+}
+
+func (s *Server) deleteProject(w http.ResponseWriter, r *http.Request) {
+	if err := s.svc.DeleteProject(r.Context(), r.PathValue("id")); err != nil {
+		http.Error(w, err.Error(), statusFor(err))
+		return
+	}
+	refresh(w)
+}
+
+func statusFor(err error) int {
+	if errors.Is(err, service.ErrNotFound) {
+		return http.StatusNotFound
+	}
+	var ve *service.ValidationError
+	if errors.As(err, &ve) {
+		return http.StatusUnprocessableEntity
+	}
+	return http.StatusBadRequest
+}
+
+// renderFormError renders a template with HTTP status and an error banner.
+func (s *Server) renderFormError(w http.ResponseWriter, r *http.Request, tpl string, err error, data map[string]any) {
+	w.WriteHeader(statusFor(err))
+	s.render(w, r, tpl, data)
+}
+
+// --- board ---
+
+func (s *Server) board(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	f := filtersFromQuery(r.URL.Query())
+	b, err := s.svc.GetBoard(r.Context(), id)
+	if err != nil {
+		http.Error(w, err.Error(), statusFor(err))
+		return
+	}
+	owners, err := s.svc.TaskOwners(r.Context(), b.Project.ID)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	tasks := service.FilterTasks(b.Tasks, f)
+	laneCounts := map[int64]int{}
+	for _, t := range tasks {
+		laneCounts[t.LaneID]++
+	}
+	data := map[string]any{
+		"LaneCounts": laneCounts,
+		"Title":      b.Project.Name,
+		"Board":      b,
+		"Tasks":      tasks,
+		"Filters":    f,
+		"FilterQ":    queryFromFilters(f),
+		"HasFilter":  anyFilter(f),
+		"Owners":     owners,
+		"EditTask":   (*service.Task)(nil),
+	}
+	s.render(w, r, "board.html", data)
+}
+
+func (s *Server) createTask(w http.ResponseWriter, r *http.Request) {
+	pid := r.PathValue("id")
+	form := r.FormValue
+	var due *time.Time
+	if d := strings.TrimSpace(form("due_date")); d != "" {
+		t, err := time.ParseInLocation("2006-01-02", d, time.Local)
+		if err != nil {
+			t = time.Now()
+		} else {
+			due = &t
+		}
+	}
+	labelID := parseInt64(form("label_id"))
+	moduleID := parseInt64(form("module_id"))
+	priorityID := parseInt64(form("priority_id"))
+	laneID := parseInt64(form("lane_id"))
+	task, err := s.svc.CreateTask(r.Context(), pid, form("description"), form("owner"), labelID, moduleID, priorityID, due, fmt.Sprintf("%d", laneID))
+	if err != nil {
+		b, _ := s.svc.GetBoard(r.Context(), pid)
+		s.renderModal(w, r, b, taskFormData{
+			ProjectID: b.Project.ID, LaneID: laneID, TaskID: 0,
+			Description: form("description"), Owner: form("owner"),
+			LabelID: labelID, ModuleID: moduleID, PriorityID: priorityID, DueDate: form("due_date"),
+		}, err)
+		return
+	}
+	_ = task
+	refresh(w)
+}
+
+type taskFormData struct {
+	ProjectID   int64
+	LaneID      int64
+	TaskID      int64
+	Description string
+	Owner       string
+	LabelID     int64
+	ModuleID    int64
+	PriorityID  int64
+	DueDate     string
+}
+
+func (s *Server) newTask(w http.ResponseWriter, r *http.Request) {
+	pid := r.PathValue("id")
+	b, err := s.svc.GetBoard(r.Context(), pid)
+	if err != nil {
+		http.Error(w, err.Error(), statusFor(err))
+		return
+	}
+	laneID := parseInt64(r.URL.Query().Get("lane"))
+	if laneID == 0 && len(b.Lanes) > 0 {
+		laneID = b.Lanes[0].ID
+	}
+	s.renderModal(w, r, b, taskFormData{ProjectID: b.Project.ID, LaneID: laneID}, nil)
+}
+
+func (s *Server) editTask(w http.ResponseWriter, r *http.Request) {
+	pid := r.PathValue("id")
+	b, err := s.svc.GetBoard(r.Context(), pid)
+	if err != nil {
+		http.Error(w, err.Error(), statusFor(err))
+		return
+	}
+	t, err := s.svc.GetTask(r.Context(), r.PathValue("task"))
+	if err != nil {
+		http.Error(w, err.Error(), statusFor(err))
+		return
+	}
+	fd := taskFormData{
+		ProjectID: b.Project.ID, LaneID: t.LaneID, TaskID: t.ID,
+		Description: t.Description, Owner: t.Owner,
+		DueDate: dateStr(t.DueDate),
+	}
+	if t.LabelID != nil {
+		fd.LabelID = *t.LabelID
+	}
+	if t.ModuleID != nil {
+		fd.ModuleID = *t.ModuleID
+	}
+	if t.PriorityID != nil {
+		fd.PriorityID = *t.PriorityID
+	}
+	s.renderModal(w, r, b, fd, nil)
+}
+
+func dateStr(t *time.Time) string {
+	if t == nil {
+		return ""
+	}
+	return t.Local().Format("2006-01-02")
+}
+
+func (s *Server) updateTask(w http.ResponseWriter, r *http.Request) {
+	pid := r.PathValue("id")
+	ref := r.PathValue("task")
+	form := r.FormValue
+	u := service.TaskUpdate{}
+	if d := strings.TrimSpace(form("description")); true {
+		u.Description = &d
+	}
+	owner := strings.TrimSpace(form("owner"))
+	u.Owner = &owner
+	u.LabelID = ptr(parseInt64(form("label_id")))
+	u.ModuleID = ptr(parseInt64(form("module_id")))
+	u.PriorityID = ptr(parseInt64(form("priority_id")))
+	if d := strings.TrimSpace(form("due_date")); d != "" {
+		if t, err := time.ParseInLocation("2006-01-02", d, time.Local); err == nil {
+			u.DueDate = &t
+		}
+	} else {
+		u.ClearDueDate = true
+	}
+	laneID := parseInt64(form("lane_id"))
+	if laneID != 0 {
+		u.LaneID = &laneID
+	}
+	_, err := s.svc.UpdateTask(r.Context(), ref, u)
+	if err != nil {
+		b, _ := s.svc.GetBoard(r.Context(), pid)
+		taskID := parseInt64(ref)
+		s.renderModal(w, r, b, taskFormData{
+			ProjectID: b.Project.ID, LaneID: laneID, TaskID: taskID,
+			Description: form("description"), Owner: form("owner"),
+			LabelID: parseInt64(form("label_id")), ModuleID: parseInt64(form("module_id")),
+			PriorityID: parseInt64(form("priority_id")), DueDate: form("due_date"),
+		}, err)
+		return
+	}
+	refresh(w)
+}
+
+func ptr[T any](v T) *T { return &v }
+
+func parseInt64(s string) int64 {
+	n, _ := strconv.ParseInt(strings.TrimSpace(s), 10, 64)
+	return n
+}
+
+func (s *Server) deleteTask(w http.ResponseWriter, r *http.Request) {
+	if err := s.svc.DeleteTask(r.Context(), r.PathValue("task")); err != nil {
+		http.Error(w, err.Error(), statusFor(err))
+		return
+	}
+	refresh(w)
+}
+
+// moveTask handles drag & drop: JSON {lane_id, ids:[visible task ids in order]}.
+func (s *Server) moveTask(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		LaneID int64   `json:"lane_id"`
+		IDs    []int64 `json:"ids"`
+		TaskID int64   `json:"task_id"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		http.Error(w, "Ungültige JSON-Daten", http.StatusBadRequest)
+		return
+	}
+	if body.TaskID == 0 {
+		http.Error(w, "task_id fehlt", http.StatusBadRequest)
+		return
+	}
+	ref := strconv.FormatInt(body.TaskID, 10)
+	laneRef := strconv.FormatInt(body.LaneID, 10)
+	if _, err := s.svc.MoveTask(r.Context(), ref, laneRef, 0, body.IDs); err != nil {
+		http.Error(w, err.Error(), statusFor(err))
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	(json.NewEncoder(w)).Encode(map[string]any{"ok": true})
+}
+
+// renderModal renders the task dialog partial (into #modal-slot).
+func (s *Server) renderModal(w http.ResponseWriter, r *http.Request, b *service.Board, fd taskFormData, verr error) {
+	errMsg := ""
+	if verr != nil {
+		errMsg = verr.Error()
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	data := map[string]any{
+		"Board":    b,
+		"FormData": fd,
+		"FormErr":  errMsg,
+	}
+	if err := rootweb.Tmpl.ExecuteTemplate(w, "task_modal.html", data); err != nil {
+		s.log.Error("render modal", "err", err)
+	}
+}
+
+// --- settings ---
+
+func (s *Server) settings(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	b, err := s.svc.GetBoard(r.Context(), id)
+	if err != nil {
+		http.Error(w, err.Error(), statusFor(err))
+		return
+	}
+	s.render(w, r, "settings.html", map[string]any{
+		"Title":      "Einstellungen – " + b.Project.Name,
+		"Board":      b,
+		"ContentTpl": "content-settings",
+	})
+}
+
+func (s *Server) updateSettings(w http.ResponseWriter, r *http.Request) {
+	pid := r.PathValue("id")
+	form := r.FormValue
+	section := form("section")
+	switch section {
+	case "project":
+		if _, err := s.svc.UpdateProject(r.Context(), pid, form("name"), form("description"), true, true); err != nil {
+			http.Error(w, err.Error(), statusFor(err))
+			return
+		}
+	case "lane":
+		op, err := metaOpFromForm(form)
+		if err != nil {
+			http.Error(w, err.Error(), statusFor(err))
+			return
+		}
+		if _, err := s.svc.ConfigureMetadata(r.Context(), pid, op); err != nil {
+			http.Error(w, err.Error(), statusFor(err))
+			return
+		}
+	case "label", "module", "priority":
+		op, err := metaOpFromForm(form)
+		if err != nil {
+			http.Error(w, err.Error(), statusFor(err))
+			return
+		}
+		if _, err := s.svc.ConfigureMetadata(r.Context(), pid, op); err != nil {
+			http.Error(w, err.Error(), statusFor(err))
+			return
+		}
+	default:
+		http.Error(w, "Unbekannter Bereich", http.StatusBadRequest)
+		return
+	}
+	refresh(w)
+}
+
+func metaOpFromForm(form func(string) string) (service.MetaOp, error) {
+	kindStr := form("kind")
+	kind := service.MetaKind(kindStr)
+	switch kind {
+	case service.KindLane, service.KindLabel, service.KindModule, service.KindPriority:
+	default:
+		return service.MetaOp{}, fmt.Errorf("Unbekannter Typ %q", kindStr)
+	}
+	action := service.MetaAction(form("action"))
+	switch action {
+	case service.ActionAdd, service.ActionUpdate, service.ActionDelete, service.ActionReorder:
+	default:
+		return service.MetaOp{}, fmt.Errorf("Unbekannte Aktion %q", action)
+	}
+	op := service.MetaOp{
+		Kind:     kind,
+		Action:   action,
+		ID:       parseInt64(form("id")),
+		Name:     form("name"),
+		Color:    form("color"),
+		MoveToID: int(parseInt64(form("position"))),
+	}
+	if form("is_done") == "1" {
+		v := true
+		op.IsDone = &v
+	} else if kind == service.KindLane && (action == service.ActionAdd || action == service.ActionUpdate) {
+		v := false
+		op.IsDone = &v
+	}
+	return op, nil
+}

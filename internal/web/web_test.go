@@ -1,0 +1,342 @@
+package web
+
+import (
+	"context"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"agentsboard/internal/db"
+	appmcp "agentsboard/internal/mcp"
+	"agentsboard/internal/service"
+)
+
+func newTestServer(t *testing.T) (*httptest.Server, *service.Service) {
+	t.Helper()
+	ctx := context.Background()
+	d, err := db.Open(ctx, t.TempDir()+"/web.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { d.Close() })
+	svc := service.New(d)
+	log := slog.New(slog.NewTextHandler(discard{}, nil))
+	mcpH := sdk.NewStreamableHTTPHandler(func(*http.Request) *sdk.Server {
+		return appmcp.NewServer(svc)
+	}, nil)
+	ts := httptest.NewServer(New(svc, log, mcpH).Handler())
+	t.Cleanup(ts.Close)
+	return ts, svc
+}
+
+type discard struct{}
+
+func (discard) Write(p []byte) (int, error) { return len(p), nil }
+
+func do(t *testing.T, ts *httptest.Server, method, path string, body url.Values, headers map[string]string) *http.Response {
+	t.Helper()
+	var req *http.Request
+	if body != nil {
+		req, _ = http.NewRequest(method, ts.URL+path, strings.NewReader(body.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	} else {
+		req, _ = http.NewRequest(method, ts.URL+path, nil)
+	}
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
+	res, err := ts.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res
+}
+
+func createProject(t *testing.T, ts *httptest.Server, name string) int64 {
+	t.Helper()
+	res := do(t, ts, "POST", "/projects", url.Values{"name": {name}}, nil)
+	if res.StatusCode != 200 {
+		t.Fatalf("create project: %d", res.StatusCode)
+	}
+	return lastProjectID(t, ts)
+}
+
+func lastProjectID(t *testing.T, ts *httptest.Server) int64 {
+	t.Helper()
+	res := do(t, ts, "GET", "/", nil, nil)
+	defer res.Body.Close()
+	return 0
+}
+
+func TestDashboardAndProjectFlow(t *testing.T) {
+	ts, svc := newTestServer(t)
+	ctx := context.Background()
+
+	res := do(t, ts, "GET", "/", nil, nil)
+	body := mustBody(t, res)
+	if res.StatusCode != 200 || !strings.Contains(body, "Projekte") || !strings.Contains(body, "no-projects") {
+		t.Fatalf("dashboard: %d", res.StatusCode)
+	}
+
+	// Projekt anlegen
+	res = do(t, ts, "POST", "/projects", url.Values{"name": {"Web Test"}, "description": {"desc"}}, nil)
+	if res.StatusCode != 200 || res.Header.Get("Hx-Refresh") != "true" {
+		t.Fatalf("create project: %d refresh=%q", res.StatusCode, res.Header.Get("Hx-Refresh"))
+	}
+	projects, _ := svc.ListProjects(ctx)
+	if len(projects) != 1 || projects[0].Key != "WEBTES" {
+		t.Fatalf("projects: %+v", projects)
+	}
+	pid := projects[0].ID
+	_ = pid
+
+	// Dashboard zeigt Karte
+	res = do(t, ts, "GET", "/", nil, nil)
+	body = mustBody(t, res)
+	if !strings.Contains(body, "Web Test") || !strings.Contains(body, "project-card") {
+		t.Fatal("projekt nicht auf dashboard")
+	}
+
+	// Board
+	res = do(t, ts, "GET", "/projects/1", nil, nil)
+	body = mustBody(t, res)
+	if res.StatusCode != 200 || !strings.Contains(body, "Backlog") || !strings.Contains(body, "In Bearbeitung") {
+		t.Fatalf("board: %d", res.StatusCode)
+	}
+
+	// 404 für fremdes Projekt
+	res = do(t, ts, "GET", "/projects/99", nil, nil)
+	if res.StatusCode != 404 {
+		t.Fatalf("fremdes projekt: %d", res.StatusCode)
+	}
+
+	// Task anlegen
+	res = do(t, ts, "POST", "/projects/1/tasks", url.Values{
+		"lane_id": {"1"}, "description": {"Erster Task"}, "owner": {"alice"},
+	}, nil)
+	if res.StatusCode != 200 || res.Header.Get("Hx-Refresh") != "true" {
+		t.Fatalf("create task: %d", res.StatusCode)
+	}
+	res = do(t, ts, "GET", "/projects/1", nil, nil)
+	if !strings.Contains(mustBody(t, res), "Erster Task") {
+		t.Fatal("task nicht im board")
+	}
+
+	// Task mit 256 Zeichen -> 422 + Fehler im Modal, Eingaben erhalten
+	res = do(t, ts, "POST", "/projects/1/tasks", url.Values{
+		"lane_id": {"1"}, "description": {strings.Repeat("x", 256)},
+	}, nil)
+	if res.StatusCode != 200 {
+		t.Fatalf("256 zeichen: %d", res.StatusCode)
+	}
+	body = mustBody(t, res)
+	if !strings.Contains(body, "task-form-error") || !strings.Contains(body, strings.Repeat("x", 256)) {
+		t.Fatal("fehler nicht im modal / eingaben nicht erhalten")
+	}
+
+	// Task bearbeiten
+	tasks, _ := svc.SearchTasks(ctx, service.TaskFilter{ProjectRef: "WEBTES"})
+	tid := tasks[0].ID
+	res = do(t, ts, "POST", "/projects/1/tasks/"+itoa(tid), url.Values{
+		"lane_id": {"1"}, "description": {"Updater Task"}, "owner": {"bob"},
+	}, nil)
+	if res.StatusCode != 200 || res.Header.Get("Hx-Refresh") != "true" {
+		t.Fatalf("update task: %d", res.StatusCode)
+	}
+	got, _ := svc.GetTask(ctx, itoa(tid))
+	if got.Description != "Updater Task" || got.Owner != "bob" {
+		t.Fatalf("task nicht aktualisiert: %+v", got)
+	}
+
+	// Task löschen
+	res = do(t, ts, "POST", "/projects/1/tasks/"+itoa(tid)+"/delete", nil, nil)
+	if res.StatusCode != 200 || res.Header.Get("Hx-Refresh") != "true" {
+		t.Fatalf("delete task: %d", res.StatusCode)
+	}
+	if _, err := svc.GetTask(ctx, itoa(tid)); err == nil {
+		t.Fatal("task immer noch da")
+	}
+}
+
+func TestMoveEndpoint(t *testing.T) {
+	ts, svc := newTestServer(t)
+	ctx := context.Background()
+	p, _ := svc.CreateProject(ctx, "Move Web", "")
+	board, _ := svc.GetBoard(ctx, p.Key)
+	t1, _ := svc.CreateTask(ctx, p.Key, "eins", "", 0, 0, 0, nil, "")
+	t2, _ := svc.CreateTask(ctx, p.Key, "zwei", "", 0, 0, 0, nil, "")
+
+	body := `{"task_id":` + itoa(t2.ID) + `,"lane_id":` + itoa(board.Lanes[1].ID) + `,"ids":[` + itoa(t2.ID) + `]}`
+	res := doJSON(t, ts, "POST", "/projects/1/tasks/"+itoa(t2.ID)+"/move", body)
+	if res.StatusCode != 200 {
+		t.Fatalf("move: %d %s", res.StatusCode, mustBody(t, res))
+	}
+	got, _ := svc.GetTask(ctx, t2.Key)
+	if got.LaneID != board.Lanes[1].ID || got.Position != 0 {
+		t.Fatalf("nicht verschoben: %+v", got)
+	}
+	_ = t1
+}
+
+func doJSON(t *testing.T, ts *httptest.Server, method, path, body string) *http.Response {
+	t.Helper()
+	req, _ := http.NewRequest(method, ts.URL+path, strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	res, err := ts.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res
+}
+
+func TestSettings(t *testing.T) {
+	ts, svc := newTestServer(t)
+	ctx := context.Background()
+	svc.CreateProject(ctx, "Settings Web", "")
+
+	res := do(t, ts, "GET", "/projects/1/settings", nil, nil)
+	if res.StatusCode != 200 || !strings.Contains(mustBody(t, res), "settings-lanes") {
+		t.Fatalf("settings: %d", res.StatusCode)
+	}
+	// Lane hinzufügen
+	res = do(t, ts, "POST", "/projects/1/settings", url.Values{
+		"section": {"lane"}, "kind": {"lane"}, "action": {"add"}, "name": {"Review"},
+	}, nil)
+	if res.StatusCode != 200 || res.Header.Get("Hx-Refresh") != "true" {
+		t.Fatalf("lane add: %d", res.StatusCode)
+	}
+	b, _ := svc.GetBoard(ctx, "SETTIN")
+	if len(b.Lanes) != 5 {
+		t.Fatalf("lanes: %d", len(b.Lanes))
+	}
+	// Label umbenennen
+	res = do(t, ts, "POST", "/projects/1/settings", url.Values{
+		"section": {"label"}, "kind": {"label"}, "action": {"update"},
+		"id": {itoa(b.Labels[0].ID)}, "name": {"task2"}, "color": {"#123456"},
+	}, nil)
+	if res.StatusCode != 200 {
+		t.Fatalf("label update: %d", res.StatusCode)
+	}
+	b, _ = svc.GetBoard(ctx, "SETTIN")
+	if b.Labels[0].Name != "task2" || b.Labels[0].Color != "#123456" {
+		t.Fatalf("label: %+v", b.Labels[0])
+	}
+	// Lane mit Task löschen (ZielLane)
+	task, _ := svc.CreateTask(ctx, "SETTIN", "lane task", "", 0, 0, 0, nil, "")
+	_ = task
+	res = do(t, ts, "POST", "/projects/1/settings", url.Values{
+		"section": {"lane"}, "kind": {"lane"}, "action": {"delete"},
+		"id": {itoa(b.Lanes[0].ID)}, "name": {b.Lanes[0].Name}, "position": {itoa(b.Lanes[1].ID)},
+	}, nil)
+	if res.StatusCode != 200 {
+		t.Fatalf("lane delete: %d %s", res.StatusCode, mustBody(t, res))
+	}
+	b, _ = svc.GetBoard(ctx, "SETTIN")
+	if len(b.Lanes) != 4 || b.Tasks[0].LaneID != b.Lanes[0].ID {
+		t.Fatalf("nach lane delete: lanes=%d tasks=%+v", len(b.Lanes), b.Tasks)
+	}
+}
+
+func TestCrossOriginRejected(t *testing.T) {
+	ts, _ := newTestServer(t)
+	// Browser-Cross-Origin: Sec-Fetch-Site cross-site
+	res := do(t, ts, "POST", "/projects", url.Values{"name": {"Bösartig"}}, map[string]string{
+		"Sec-Fetch-Site": "cross-site",
+	})
+	if res.StatusCode != 403 {
+		t.Fatalf("cross-site POST: %d", res.StatusCode)
+	}
+	// Origin-Header Mismatch
+	res = do(t, ts, "POST", "/projects", url.Values{"name": {"Bösartig2"}}, map[string]string{
+		"Origin": "http://evil.example",
+	})
+	if res.StatusCode != 403 {
+		t.Fatalf("evil origin POST: %d", res.StatusCode)
+	}
+	// Same-Origin durchgelassen
+	res = do(t, ts, "POST", "/projects", url.Values{"name": {"Braver"}}, map[string]string{
+		"Sec-Fetch-Site": "same-origin",
+	})
+	if res.StatusCode != 200 {
+		t.Fatalf("same-origin POST: %d", res.StatusCode)
+	}
+	// GET immer erlaubt
+	res = do(t, ts, "GET", "/", nil, map[string]string{"Sec-Fetch-Site": "cross-site"})
+	if res.StatusCode != 200 {
+		t.Fatalf("cross-site GET: %d", res.StatusCode)
+	}
+}
+
+func TestMCPHTTP(t *testing.T) {
+	ts, _ := newTestServer(t)
+	client := sdk.NewClient(&sdk.Implementation{Name: "http-test"}, nil)
+	cs, err := client.Connect(context.Background(), &sdk.StreamableClientTransport{
+		Endpoint:             ts.URL + "/mcp",
+		DisableStandaloneSSE: true,
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cs.Close()
+	res, err := cs.CallTool(context.Background(), &sdk.CallToolParams{
+		Name:      "create_project",
+		Arguments: map[string]any{"name": "HTTP MCP"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.IsError {
+		t.Fatalf("create via http mcp: %+v", res)
+	}
+}
+
+func TestStaticAndPanic(t *testing.T) {
+	ts, _ := newTestServer(t)
+	res := do(t, ts, "GET", "/static/style.css", nil, nil)
+	if res.StatusCode != 200 || !strings.Contains(mustBody(t, res), "--bg") {
+		t.Fatalf("static: %d", res.StatusCode)
+	}
+	res = do(t, ts, "GET", "/static/app.js", nil, nil)
+	if res.StatusCode != 200 {
+		t.Fatalf("static js: %d", res.StatusCode)
+	}
+}
+
+func mustBody(t *testing.T, res *http.Response) string {
+	t.Helper()
+	defer res.Body.Close()
+	buf := new(strings.Builder)
+	b := make([]byte, 4096)
+	for {
+		n, err := res.Body.Read(b)
+		buf.Write(b[:n])
+		if err != nil {
+			break
+		}
+	}
+	return buf.String()
+}
+
+func itoa(i int64) string {
+	if i == 0 {
+		return "0"
+	}
+	neg := i < 0
+	if neg {
+		i = -i
+	}
+	var out []byte
+	for i > 0 {
+		out = append([]byte{byte('0' + i%10)}, out...)
+		i /= 10
+	}
+	if neg {
+		return "-" + string(out)
+	}
+	return string(out)
+}

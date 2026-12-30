@@ -1,0 +1,726 @@
+package service
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"agentsboard/internal/db"
+)
+
+// ListProjects returns all projects including dashboard statistics.
+func (s *Service) ListProjects(ctx context.Context) ([]Project, error) {
+	rows, err := s.db.SQLDB().QueryContext(ctx, `
+		SELECT p.id, p.key, p.name, p.description, p.next_task_number, p.created_at,
+			COUNT(t.id),
+			COALESCE(SUM(CASE WHEN l.is_done = 1 THEN 1 ELSE 0 END), 0),
+			COALESCE(SUM(CASE WHEN l.is_done = 0 AND t.due_date IS NOT NULL AND t.due_date < ? THEN 1 ELSE 0 END), 0)
+		FROM projects p
+		LEFT JOIN tasks t ON t.project_id = p.id
+		LEFT JOIN lanes l ON l.id = t.lane_id
+		GROUP BY p.id
+		ORDER BY p.created_at, p.id`, fmtTime(time.Now()))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Project
+	now := time.Now()
+	for rows.Next() {
+		var p Project
+		var createdAt string
+		var done int
+		if err := rows.Scan(&p.ID, &p.Key, &p.Name, &p.Description, &p.NextTaskNumber, &createdAt,
+			&p.TotalTasks, &done, &p.OverdueTasks); err != nil {
+			return nil, err
+		}
+		p.DoneTasks = done
+		p.OpenTasks = p.TotalTasks - p.DoneTasks
+		if p.TotalTasks > 0 {
+			p.Progress = float64(p.DoneTasks) / float64(p.TotalTasks)
+		}
+		if p.CreatedAt, err = parseTime(createdAt); err != nil {
+			return nil, err
+		}
+		_ = now
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+
+// GetProject returns a single project with statistics.
+func (s *Service) GetProject(ctx context.Context, ref string) (*Project, error) {
+	var p *Project
+	err := s.db.Tx(ctx, func(tx db.TxIface) error {
+		var err error
+		p, err = findProject(ctx, tx, ref)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	projects, err := s.ListProjects(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, pr := range projects {
+		if pr.ID == p.ID {
+			return &pr, nil
+		}
+	}
+	return p, nil
+}
+
+// defaultSeeding data for new projects.
+var (
+	defaultLanes = []struct {
+		name   string
+		isDone bool
+	}{{"Backlog", false}, {"Offen", false}, {"In Bearbeitung", false}, {"Abgeschlossen", true}}
+	defaultLabels = []Label{
+		{Name: "task", Color: "#3b82f6"},
+		{Name: "bug", Color: "#ef4444"},
+		{Name: "feature", Color: "#22c55e"},
+		{Name: "doc", Color: "#a855f7"},
+	}
+	defaultModules    = []string{"frontend", "backend", "database"}
+	defaultPriorities = []struct {
+		name  string
+		color string
+	}{
+		{"none", "#9ca3af"}, {"low", "#60a5fa"}, {"medium", "#fbbf24"}, {"high", "#f97316"}, {"urgent", "#ef4444"},
+	}
+)
+
+// CreateProject creates a project with defaults (lanes, labels, modules,
+// priorities) in one transaction.
+func (s *Service) CreateProject(ctx context.Context, name, description string) (*Project, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return nil, ErrEmptyName
+	}
+	description = strings.TrimSpace(description)
+	var created *Project
+	err := s.db.Tx(ctx, func(tx db.TxIface) error {
+		key, err := uniqueKey(ctx, tx, name)
+		if err != nil {
+			return err
+		}
+		now := fmtTime(time.Now())
+		res, err := tx.ExecContext(ctx,
+			`INSERT INTO projects (key, name, description, created_at) VALUES (?, ?, ?, ?)`,
+			key, name, description, now)
+		if err != nil {
+			return fmt.Errorf("Projekt anlegen: %w", err)
+		}
+		id := mustID(res)
+		for i, l := range defaultLanes {
+			if _, err := tx.ExecContext(ctx,
+				`INSERT INTO lanes (project_id, name, position, is_done) VALUES (?, ?, ?, ?)`,
+				id, l.name, i, boolInt(l.isDone)); err != nil {
+				return err
+			}
+		}
+		for _, l := range defaultLabels {
+			if _, err := tx.ExecContext(ctx,
+				`INSERT INTO labels (project_id, name, color) VALUES (?, ?, ?)`,
+				id, l.Name, l.Color); err != nil {
+				return err
+			}
+		}
+		for _, m := range defaultModules {
+			if _, err := tx.ExecContext(ctx,
+				`INSERT INTO modules (project_id, name) VALUES (?, ?)`, id, m); err != nil {
+				return err
+			}
+		}
+		for i, pr := range defaultPriorities {
+			if _, err := tx.ExecContext(ctx,
+				`INSERT INTO priorities (project_id, name, color, rank) VALUES (?, ?, ?, ?)`,
+				id, pr.name, pr.color, i); err != nil {
+				return err
+			}
+		}
+		created, err = loadProject(ctx, tx, id)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return created, nil
+}
+
+func boolInt(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+// UpdateProject updates name and/or description. Empty strings clear fields
+// that allow it (description); name must not be empty.
+func (s *Service) UpdateProject(ctx context.Context, ref, name, description string, setName, setDescription bool) (*Project, error) {
+	var out *Project
+	err := s.db.Tx(ctx, func(tx db.TxIface) error {
+		p, err := findProject(ctx, tx, ref)
+		if err != nil {
+			return err
+		}
+		if setName {
+			name = strings.TrimSpace(name)
+			if name == "" {
+				return ErrEmptyName
+			}
+			if _, err := tx.ExecContext(ctx, `UPDATE projects SET name = ? WHERE id = ?`, name, p.ID); err != nil {
+				return err
+			}
+		}
+		if setDescription {
+			description = strings.TrimSpace(description)
+			if _, err := tx.ExecContext(ctx, `UPDATE projects SET description = ? WHERE id = ?`, description, p.ID); err != nil {
+				return err
+			}
+		}
+		out, err = loadProject(ctx, tx, p.ID)
+		return err
+	})
+	return out, err
+}
+
+// DeleteProject removes a project and everything belonging to it (cascade).
+func (s *Service) DeleteProject(ctx context.Context, ref string) error {
+	return s.db.Tx(ctx, func(tx db.TxIface) error {
+		p, err := findProject(ctx, tx, ref)
+		if err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `DELETE FROM projects WHERE id = ?`, p.ID)
+		return err
+	})
+}
+
+// GetBoard returns the full project state.
+func (s *Service) GetBoard(ctx context.Context, ref string) (*Board, error) {
+	var b Board
+	err := s.db.Tx(ctx, func(tx db.TxIface) error {
+		p, err := findProject(ctx, tx, ref)
+		if err != nil {
+			return err
+		}
+		b.Project = *p
+		if b.Lanes, err = queryLanes(ctx, tx, p.ID); err != nil {
+			return err
+		}
+		if b.Labels, err = queryLabels(ctx, tx, p.ID); err != nil {
+			return err
+		}
+		if b.Modules, err = queryModules(ctx, tx, p.ID); err != nil {
+			return err
+		}
+		if b.Priorities, err = queryPriorities(ctx, tx, p.ID); err != nil {
+			return err
+		}
+		if b.Tasks, err = queryTasks(ctx, tx, `WHERE t.project_id = ?`, p.ID); err != nil {
+			return err
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &b, nil
+}
+
+func queryLanes(ctx context.Context, tx db.TxIface, projectID int64) ([]Lane, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT id, project_id, name, position, is_done FROM lanes WHERE project_id = ? ORDER BY position, id`, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Lane
+	for rows.Next() {
+		var l Lane
+		var isDone int
+		if err := rows.Scan(&l.ID, &l.ProjectID, &l.Name, &l.Position, &isDone); err != nil {
+			return nil, err
+		}
+		l.IsDone = isDone != 0
+		out = append(out, l)
+	}
+	return out, rows.Err()
+}
+
+func queryLabels(ctx context.Context, tx db.TxIface, projectID int64) ([]Label, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT id, project_id, name, color FROM labels WHERE project_id = ? ORDER BY id`, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Label
+	for rows.Next() {
+		var l Label
+		if err := rows.Scan(&l.ID, &l.ProjectID, &l.Name, &l.Color); err != nil {
+			return nil, err
+		}
+		out = append(out, l)
+	}
+	return out, rows.Err()
+}
+
+func queryModules(ctx context.Context, tx db.TxIface, projectID int64) ([]Module, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT id, project_id, name FROM modules WHERE project_id = ? ORDER BY id`, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Module
+	for rows.Next() {
+		var m Module
+		if err := rows.Scan(&m.ID, &m.ProjectID, &m.Name); err != nil {
+			return nil, err
+		}
+		out = append(out, m)
+	}
+	return out, rows.Err()
+}
+
+func queryPriorities(ctx context.Context, tx db.TxIface, projectID int64) ([]Priority, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT id, project_id, name, color, rank FROM priorities WHERE project_id = ? ORDER BY rank, id`, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Priority
+	for rows.Next() {
+		var p Priority
+		if err := rows.Scan(&p.ID, &p.ProjectID, &p.Name, &p.Color, &p.Rank); err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+
+func queryTasks(ctx context.Context, tx db.TxIface, where string, args ...any) ([]Task, error) {
+	rows, err := tx.QueryContext(ctx, taskSelectSQL+` `+where+` ORDER BY t.lane_id, t.position, t.id`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Task
+	for rows.Next() {
+		t, err := scanTask(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, *t)
+	}
+	return out, rows.Err()
+}
+
+// GetTask resolves a task by ID or KEY-n.
+func (s *Service) GetTask(ctx context.Context, ref string) (*Task, error) {
+	var t *Task
+	err := s.db.Tx(ctx, func(tx db.TxIface) error {
+		var err error
+		t, err = resolveTaskRef(ctx, tx, ref)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return t, nil
+}
+
+// laneOfProject verifies the lane exists and belongs to the project.
+func laneOfProject(ctx context.Context, tx db.TxIface, laneID, projectID int64) (*Lane, error) {
+	var l Lane
+	var isDone, pos int
+	err := tx.QueryRowContext(ctx, `SELECT id, project_id, name, position, is_done FROM lanes WHERE id = ?`, laneID).
+		Scan(&l.ID, &l.ProjectID, &l.Name, &pos, &isDone)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, fmt.Errorf("Lane %d: %w", laneID, ErrNotFound)
+	}
+	if err != nil {
+		return nil, err
+	}
+	l.Position = pos
+	l.IsDone = isDone != 0
+	if l.ProjectID != projectID {
+		return nil, ErrLaneNotInProj
+	}
+	return &l, nil
+}
+
+// checkBelongs verifies a labels/modules/priorities FK belongs to the project.
+func checkBelongs(ctx context.Context, tx db.TxIface, table string, id int64, projectID int64) error {
+	if id == 0 {
+		return nil
+	}
+	var owner int64
+	err := tx.QueryRowContext(ctx, fmt.Sprintf(`SELECT project_id FROM %s WHERE id = ?`, table), id).Scan(&owner)
+	if errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("%s %d: %w", table, id, ErrNotFound)
+	}
+	if err != nil {
+		return err
+	}
+	if owner != projectID {
+		return ErrForeignEntity
+	}
+	return nil
+}
+
+// renumberLane makes positions 0..n-1 gapless for a lane.
+func renumberLane(ctx context.Context, tx db.TxIface, laneID int64) error {
+	trows, err := tx.QueryContext(ctx, `SELECT id FROM tasks WHERE lane_id = ? ORDER BY position, id`, laneID)
+	if err != nil {
+		return err
+	}
+	defer trows.Close()
+	var ids []int64
+	for trows.Next() {
+		var id int64
+		if err := trows.Scan(&id); err != nil {
+			return err
+		}
+		ids = append(ids, id)
+	}
+	if err := trows.Err(); err != nil {
+		return err
+	}
+	for i, id := range ids {
+		if _, err := tx.ExecContext(ctx, `UPDATE tasks SET position = ? WHERE id = ?`, i, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// insertAt inserts taskID at position pos in laneID and renumbers.
+func insertAt(ctx context.Context, tx db.TxIface, laneID, taskID int64, pos int) error {
+	if pos < 0 {
+		pos = 0
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE tasks SET position = position + 1, lane_id = ? WHERE lane_id = ? AND position >= ? AND id != ?`,
+		laneID, laneID, pos, taskID); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE tasks SET position = ?, lane_id = ? WHERE id = ?`, pos, laneID, taskID); err != nil {
+		return err
+	}
+	return renumberLane(ctx, tx, laneID)
+}
+
+// CreateTask creates a task in the given (or first) lane.
+func (s *Service) CreateTask(ctx context.Context, projectRef, description, owner string, labelID, moduleID, priorityID int64, dueDate *time.Time, laneRef string) (*Task, error) {
+	desc, err := validateDescription(description)
+	if err != nil {
+		return nil, err
+	}
+	var t *Task
+	err = s.db.Tx(ctx, func(tx db.TxIface) error {
+		p, err := findProject(ctx, tx, projectRef)
+		if err != nil {
+			return err
+		}
+		lane, err := resolveLaneRef(ctx, tx, p.ID, laneRef)
+		if err != nil {
+			return err
+		}
+		if err := checkBelongs(ctx, tx, "labels", labelID, p.ID); err != nil {
+			return err
+		}
+		if err := checkBelongs(ctx, tx, "modules", moduleID, p.ID); err != nil {
+			return err
+		}
+		if err := checkBelongs(ctx, tx, "priorities", priorityID, p.ID); err != nil {
+			return err
+		}
+		var dueStr any
+		if dueDate != nil {
+			dueStr = fmtTime(*dueDate)
+		}
+		now := fmtTime(time.Now())
+		res, err := tx.ExecContext(ctx, `
+			INSERT INTO tasks (project_id, number, lane_id, position, description, owner, label_id, module_id, priority_id, due_date, created_at, updated_at)
+			VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			p.ID, p.NextTaskNumber, lane.ID, desc, owner, nilIfZero(labelID), nilIfZero(moduleID), nilIfZero(priorityID), dueStr, now, now)
+		if err != nil {
+			return fmt.Errorf("Task anlegen: %w", err)
+		}
+		taskID := mustID(res)
+		if _, err := tx.ExecContext(ctx, `UPDATE projects SET next_task_number = next_task_number + 1 WHERE id = ?`, p.ID); err != nil {
+			return err
+		}
+		if err := renumberLane(ctx, tx, lane.ID); err != nil {
+			return err
+		}
+		t, err = resolveTaskRef(ctx, tx, fmt.Sprintf("%d", taskID))
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return t, nil
+}
+
+func nilIfZero(id int64) any {
+	if id == 0 {
+		return nil
+	}
+	return id
+}
+
+// resolveLaneRef picks the lane by ID, name or "first lane" fallback.
+func resolveLaneRef(ctx context.Context, tx db.TxIface, projectID int64, ref string) (*Lane, error) {
+	ref = strings.TrimSpace(ref)
+	if ref == "" {
+		var first Lane
+		var isDone, pos int
+		err := tx.QueryRowContext(ctx, `SELECT id, project_id, name, position, is_done FROM lanes WHERE project_id = ? ORDER BY position, id LIMIT 1`, projectID).
+			Scan(&first.ID, &first.ProjectID, &first.Name, &pos, &isDone)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, fmt.Errorf("Projekt hat keine Lane: %w", ErrNotFound)
+		}
+		if err != nil {
+			return nil, err
+		}
+		first.Position = pos
+		first.IsDone = isDone != 0
+		return &first, nil
+	}
+	if id, err := parseInt(ref); err == nil {
+		return laneOfProject(ctx, tx, id, projectID)
+	}
+	var l Lane
+	var isDone, pos int
+	err := tx.QueryRowContext(ctx, `SELECT id, project_id, name, position, is_done FROM lanes WHERE project_id = ? AND name = ? ORDER BY position LIMIT 1`, projectID, ref).
+		Scan(&l.ID, &l.ProjectID, &l.Name, &pos, &isDone)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, fmt.Errorf("Lane %q: %w", ref, ErrNotFound)
+	}
+	if err != nil {
+		return nil, err
+	}
+	l.Position = pos
+	l.IsDone = isDone != 0
+	return &l, nil
+}
+
+// UpdateTask applies partial updates. Nil pointer fields stay unchanged;
+// empty strings for owner/label/module/priority clear them, "" for dueDate
+// clears the due date.
+type TaskUpdate struct {
+	Description  *string
+	Owner        *string
+	LabelID      *int64 // 0 clears
+	ModuleID     *int64 // 0 clears
+	PriorityID   *int64 // 0 clears
+	DueDate      *time.Time
+	ClearDueDate bool
+	LaneID       *int64
+}
+
+func (s *Service) UpdateTask(ctx context.Context, ref string, u TaskUpdate) (*Task, error) {
+	var t *Task
+	err := s.db.Tx(ctx, func(tx db.TxIface) error {
+		old, err := resolveTaskRef(ctx, tx, ref)
+		if err != nil {
+			return err
+		}
+		desc := old.Description
+		owner := old.Owner
+		labelID, moduleID, priorityID := int64(0), int64(0), int64(0)
+		if old.LabelID != nil {
+			labelID = *old.LabelID
+		}
+		if old.ModuleID != nil {
+			moduleID = *old.ModuleID
+		}
+		if old.PriorityID != nil {
+			priorityID = *old.PriorityID
+		}
+		var dueDate *time.Time
+		if old.DueDate != nil {
+			dueDate = old.DueDate
+		}
+		laneID := old.LaneID
+
+		if u.Description != nil {
+			if desc, err = validateDescription(*u.Description); err != nil {
+				return err
+			}
+		}
+		if u.Owner != nil {
+			owner = strings.TrimSpace(*u.Owner)
+		}
+		if u.LabelID != nil {
+			labelID = *u.LabelID
+		}
+		if u.ModuleID != nil {
+			moduleID = *u.ModuleID
+		}
+		if u.PriorityID != nil {
+			priorityID = *u.PriorityID
+		}
+		if u.DueDate != nil {
+			d := *u.DueDate
+			dueDate = &d
+		}
+		if u.ClearDueDate {
+			dueDate = nil
+		}
+		if u.LaneID != nil {
+			laneID = *u.LaneID
+		}
+		if err := checkBelongs(ctx, tx, "labels", labelID, old.ProjectID); err != nil {
+			return err
+		}
+		if err := checkBelongs(ctx, tx, "modules", moduleID, old.ProjectID); err != nil {
+			return err
+		}
+		if err := checkBelongs(ctx, tx, "priorities", priorityID, old.ProjectID); err != nil {
+			return err
+		}
+		if _, err := laneOfProject(ctx, tx, laneID, old.ProjectID); err != nil {
+			return err
+		}
+		var dueStr any
+		if dueDate != nil {
+			dueStr = fmtTime(*dueDate)
+		}
+		if _, err := tx.ExecContext(ctx, `
+			UPDATE tasks SET description = ?, owner = ?, label_id = ?, module_id = ?, priority_id = ?, due_date = ?, lane_id = ?, updated_at = ?
+			WHERE id = ?`,
+			desc, owner, nilIfZero(labelID), nilIfZero(moduleID), nilIfZero(priorityID), dueStr, laneID, fmtTime(time.Now()), old.ID); err != nil {
+			return err
+		}
+		t, err = resolveTaskRef(ctx, tx, fmt.Sprintf("%d", old.ID))
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return t, nil
+}
+
+// DeleteTask deletes a task and closes the position gap.
+func (s *Service) DeleteTask(ctx context.Context, ref string) error {
+	return s.db.Tx(ctx, func(tx db.TxIface) error {
+		t, err := resolveTaskRef(ctx, tx, ref)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM tasks WHERE id = ?`, t.ID); err != nil {
+			return err
+		}
+		return renumberLane(ctx, tx, t.LaneID)
+	})
+}
+
+// MoveTask moves a task to a lane. If orderedIDs is non-empty it defines the
+// full visible order of the target lane after the move (hidden tasks keep
+// their relative order in the remaining slots). Otherwise the task is placed
+// at position (clamped) in the lane.
+func (s *Service) MoveTask(ctx context.Context, ref string, laneRef string, position int, orderedIDs []int64) (*Task, error) {
+	var t *Task
+	err := s.db.Tx(ctx, func(tx db.TxIface) error {
+		task, err := resolveTaskRef(ctx, tx, ref)
+		if err != nil {
+			return err
+		}
+		lane, err := resolveLaneRef(ctx, tx, task.ProjectID, laneRef)
+		if err != nil {
+			return err
+		}
+		if len(orderedIDs) > 0 {
+			if err := mergeOrder(ctx, tx, lane.ID, task, orderedIDs); err != nil {
+				return err
+			}
+		} else {
+			if err := insertAt(ctx, tx, lane.ID, task.ID, position); err != nil {
+				return err
+			}
+		}
+		t, err = resolveTaskRef(ctx, tx, fmt.Sprintf("%d", task.ID))
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return t, nil
+}
+
+// mergeOrder applies a desired visible order to a lane. Hidden tasks (not in
+// orderedIDs) keep their relative order and fill the remaining positions in
+// the regions where they originally were.
+func mergeOrder(ctx context.Context, tx db.TxIface, laneID int64, moved *Task, orderedIDs []int64) error {
+	movedTaskID := moved.ID
+	// Make sure the moved task is in the target lane before ordering.
+	if moved.LaneID != laneID {
+		if _, err := tx.ExecContext(ctx, `UPDATE tasks SET lane_id = ?, position = 999999 WHERE id = ?`, laneID, movedTaskID); err != nil {
+			return err
+		}
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT id FROM tasks WHERE lane_id = ? ORDER BY position, id`, laneID)
+	if err != nil {
+		return err
+	}
+	var all []int64
+	seen := map[int64]bool{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return err
+		}
+		all = append(all, id)
+		seen[id] = true
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	visible := make([]int64, 0, len(orderedIDs)+1)
+	inVisible := map[int64]bool{}
+	for _, id := range orderedIDs {
+		if seen[id] && !inVisible[id] {
+			visible = append(visible, id)
+			inVisible[id] = true
+		}
+	}
+	if seen[movedTaskID] && !inVisible[movedTaskID] {
+		// The client omitted the moved task; put it at the end.
+		visible = append(visible, movedTaskID)
+		inVisible[movedTaskID] = true
+	}
+	hidden := []int64{}
+	for _, id := range all {
+		if !inVisible[id] {
+			hidden = append(hidden, id)
+		}
+	}
+	// Walk the original order; slots that held a visible task take the next
+	// id from the desired visible order, slots that held a hidden task take
+	// the next hidden id. This preserves both relative orders.
+	// Positions are not unique-constrained, so assign slot positions directly.
+	vi, hi := 0, 0
+	for pos, id := range all {
+		var next int64
+		if inVisible[id] {
+			next = visible[vi]
+			vi++
+		} else {
+			next = hidden[hi]
+			hi++
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE tasks SET position = ? WHERE id = ?`, pos, next); err != nil {
+			return err
+		}
+	}
+	return nil
+}

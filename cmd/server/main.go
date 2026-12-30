@@ -1,0 +1,91 @@
+// Command server startet die Kanban-WebApp (HTTP + /mcp) oder den
+// MCP-Server auf stdio (--mcp).
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"agentsboard/internal/db"
+	appmcp "agentsboard/internal/mcp"
+	"agentsboard/internal/service"
+	"agentsboard/internal/web"
+)
+
+func main() {
+	var (
+		mcpMode = flag.Bool("mcp", false, "MCP-Server auf stdio betreiben (nur Protokoll auf stdout)")
+		addr    = flag.String("addr", "127.0.0.1:8080", "Listen-Adresse des Webservers")
+		dbPath  = flag.String("db", "", "SQLite-Datei (Default: $KANBAN_DB oder ./data/kanban.db)")
+	)
+	flag.Parse()
+
+	// Logs immer auf stderr, damit stdio-MCP ungestört funktioniert.
+	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
+
+	if *dbPath == "" {
+		*dbPath = os.Getenv("KANBAN_DB")
+	}
+	if *dbPath == "" {
+		*dbPath = "./data/kanban.db"
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	d, err := db.Open(ctx, *dbPath)
+	if err != nil {
+		log.Error("db öffnen fehlgeschlagen", "err", err)
+		os.Exit(1)
+	}
+	defer d.Close()
+	svc := service.New(d)
+
+	if *mcpMode {
+		server := appmcp.NewServer(svc)
+		log.Info("mcp stdio", "db", *dbPath)
+		if err := server.Run(ctx, &sdk.StdioTransport{}); err != nil && !errors.Is(err, context.Canceled) {
+			log.Error("mcp", "err", err)
+			os.Exit(1)
+		}
+		return
+	}
+
+	mcpHandler := sdk.NewStreamableHTTPHandler(func(*http.Request) *sdk.Server {
+		return appmcp.NewServer(svc)
+	}, nil)
+	srv := &http.Server{
+		Addr:              *addr,
+		Handler:           web.New(svc, log, mcpHandler).Handler(),
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      60 * time.Second,
+		IdleTimeout:       120 * time.Second,
+	}
+
+	go func() {
+		<-ctx.Done()
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if err := srv.Shutdown(shutdownCtx); err != nil {
+			log.Error("shutdown", "err", err)
+		}
+	}()
+
+	log.Info("agentsboard", "addr", "http://"+*addr, "db", *dbPath)
+	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		log.Error("server", "err", err)
+		os.Exit(1)
+	}
+	fmt.Fprintln(os.Stderr, "beendet.")
+}

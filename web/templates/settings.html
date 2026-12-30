@@ -1,0 +1,163 @@
+<div class="page-head">
+  <h1>Einstellungen – {{.Board.Project.Name}}</h1>
+  <a class="btn ghost" href="/projects/{{.Board.Project.ID}}" data-testid="back-to-board">← Zurück zum Board</a>
+</div>
+
+<section class="settings-section" data-testid="settings-project">
+  <h2>Projekt</h2>
+  <form method="post" action="/projects/{{.Board.Project.ID}}/settings" hx-post="/projects/{{.Board.Project.ID}}/settings" hx-swap="none">
+    <input type="hidden" name="section" value="project">
+    <label for="set-name">Name</label>
+    <input id="set-name" name="name" value="{{.Board.Project.Name}}" required data-testid="settings-project-name">
+    <label for="set-desc">Beschreibung</label>
+    <textarea id="set-desc" name="description" data-testid="settings-project-description">{{.Board.Project.Description}}</textarea>
+    <button type="submit" class="btn primary" data-testid="settings-project-save">Speichern</button>
+  </form>
+</section>
+
+{{$pid := .Board.Project.ID}}
+
+<section class="settings-section" data-testid="settings-lanes">
+  <h2>Lanes</h2>
+  <ul class="meta-list">
+    {{range $i, $l := .Board.Lanes}}
+    <li data-testid="lane-row-{{$l.ID}}">
+      <form method="post" action="/projects/{{$pid}}/settings" hx-post="/projects/{{$pid}}/settings" hx-swap="none" class="meta-row">
+        <input type="hidden" name="section" value="lane">
+        <input type="hidden" name="kind" value="lane">
+        <input type="hidden" name="id" value="{{$l.ID}}">
+        <input type="text" name="name" value="{{$l.Name}}" aria-label="Lane-Name" data-testid="lane-name-{{$l.ID}}">
+        <label class="filter-check"><input type="checkbox" name="is_done" value="1" {{if $l.IsDone}}checked{{end}} aria-label="Erledigt-Lane"> erledigt</label>
+        <button type="submit" name="action" value="update" class="btn small" data-testid="lane-update-{{$l.ID}}">Speichern</button>
+      </form>
+      {{if gt $i 0}}
+      <form method="post" action="/projects/{{$pid}}/settings" hx-post="/projects/{{$pid}}/settings" hx-swap="none" class="meta-row inline">
+        <input type="hidden" name="section" value="lane">
+        <input type="hidden" name="kind" value="lane">
+        <input type="hidden" name="id" value="{{$l.ID}}">
+        <input type="hidden" name="name" value="{{$l.Name}}">
+        {{if $l.IsDone}}<input type="hidden" name="is_done" value="1">{{end}}
+        <input type="hidden" name="action" value="reorder">
+        <input type="hidden" name="position" value="{{sub $i 1}}">
+        <button type="submit" class="btn small ghost" aria-label="Nach oben" data-testid="lane-up-{{$l.ID}}">↑</button>
+      </form>
+      {{end}}
+      {{if lt (sub (len $.Board.Lanes) 1) $i}}
+      <form method="post" action="/projects/{{$pid}}/settings" hx-post="/projects/{{$pid}}/settings" hx-swap="none" class="meta-row inline">
+        <input type="hidden" name="section" value="lane">
+        <input type="hidden" name="kind" value="lane">
+        <input type="hidden" name="id" value="{{$l.ID}}">
+        <input type="hidden" name="name" value="{{$l.Name}}">
+        {{if $l.IsDone}}<input type="hidden" name="is_done" value="1">{{end}}
+        <input type="hidden" name="action" value="reorder">
+        <input type="hidden" name="position" value="{{plus $i 1}}">
+        <button type="submit" class="btn small ghost" aria-label="Nach unten" data-testid="lane-down-{{$l.ID}}">↓</button>
+      </form>
+      {{end}}
+      <form method="post" action="/projects/{{$pid}}/settings" hx-post="/projects/{{$pid}}/settings" hx-swap="none" class="meta-row inline">
+        <input type="hidden" name="section" value="lane">
+        <input type="hidden" name="kind" value="lane">
+        <input type="hidden" name="id" value="{{$l.ID}}">
+        <input type="hidden" name="name" value="{{$l.Name}}">
+        {{if $l.IsDone}}<input type="hidden" name="is_done" value="1">{{end}}
+        <input type="hidden" name="action" value="delete">
+        <select name="position" aria-label="Ziel-Lane beim Löschen" data-testid="lane-target-{{$l.ID}}">
+          {{range $.Board.Lanes}}{{if ne .ID $l.ID}}<option value="{{.ID}}">→ {{.Name}}</option>{{end}}{{end}}
+        </select>
+        <button type="submit" class="btn small danger" data-testid="lane-delete-{{$l.ID}}">Löschen</button>
+      </form>
+    </li>
+    {{end}}
+  </ul>
+  <form method="post" action="/projects/{{$pid}}/settings" hx-post="/projects/{{$pid}}/settings" hx-swap="none" class="meta-row">
+    <input type="hidden" name="section" value="lane">
+    <input type="hidden" name="kind" value="lane">
+    <input type="hidden" name="action" value="add">
+    <input type="text" name="name" placeholder="Neue Lane" aria-label="Neue Lane" data-testid="lane-new-name">
+    <button type="submit" class="btn small primary" data-testid="lane-add">Hinzufügen</button>
+  </form>
+</section>
+
+<section class="settings-section" data-testid="settings-labels">
+  <h2>Labels</h2>
+  <ul class="meta-list">
+    {{range .Board.Labels}}
+    <li data-testid="label-row-{{.ID}}">
+      <form method="post" action="/projects/{{$pid}}/settings" hx-post="/projects/{{$pid}}/settings" hx-swap="none" class="meta-row">
+        <input type="hidden" name="section" value="label">
+        <input type="hidden" name="kind" value="label">
+        <input type="hidden" name="id" value="{{.ID}}">
+        <input type="text" name="name" value="{{.Name}}" aria-label="Label-Name" data-testid="label-name-{{.ID}}">
+        <input type="color" name="color" value="{{.Color}}" aria-label="Label-Farbe" data-testid="label-color-{{.ID}}">
+        <button type="submit" name="action" value="update" class="btn small" data-testid="label-update-{{.ID}}">Speichern</button>
+        <button type="submit" name="action" value="delete" class="btn small danger" data-testid="label-delete-{{.ID}}">Löschen</button>
+      </form>
+    </li>
+    {{end}}
+  </ul>
+  <form method="post" action="/projects/{{$pid}}/settings" hx-post="/projects/{{$pid}}/settings" hx-swap="none" class="meta-row">
+    <input type="hidden" name="section" value="label">
+    <input type="hidden" name="kind" value="label">
+    <input type="hidden" name="action" value="add">
+    <input type="text" name="name" placeholder="Neues Label" aria-label="Neues Label" data-testid="label-new-name">
+    <input type="color" name="color" value="#888888" aria-label="Label-Farbe">
+    <button type="submit" class="btn small primary" data-testid="label-add">Hinzufügen</button>
+  </form>
+</section>
+
+<section class="settings-section" data-testid="settings-modules">
+  <h2>Module</h2>
+  <ul class="meta-list">
+    {{range .Board.Modules}}
+    <li data-testid="module-row-{{.ID}}">
+      <form method="post" action="/projects/{{$pid}}/settings" hx-post="/projects/{{$pid}}/settings" hx-swap="none" class="meta-row">
+        <input type="hidden" name="section" value="module">
+        <input type="hidden" name="kind" value="module">
+        <input type="hidden" name="id" value="{{.ID}}">
+        <input type="text" name="name" value="{{.Name}}" aria-label="Modul-Name" data-testid="module-name-{{.ID}}">
+        <button type="submit" name="action" value="update" class="btn small" data-testid="module-update-{{.ID}}">Speichern</button>
+        <button type="submit" name="action" value="delete" class="btn small danger" data-testid="module-delete-{{.ID}}">Löschen</button>
+      </form>
+    </li>
+    {{end}}
+  </ul>
+  <form method="post" action="/projects/{{$pid}}/settings" hx-post="/projects/{{$pid}}/settings" hx-swap="none" class="meta-row">
+    <input type="hidden" name="section" value="module">
+    <input type="hidden" name="kind" value="module">
+    <input type="hidden" name="action" value="add">
+    <input type="text" name="name" placeholder="Neues Modul" aria-label="Neues Modul" data-testid="module-new-name">
+    <button type="submit" class="btn small primary" data-testid="module-add">Hinzufügen</button>
+  </form>
+</section>
+
+<section class="settings-section" data-testid="settings-priorities">
+  <h2>Prioritäten</h2>
+  <ul class="meta-list">
+    {{range $i, $p := .Board.Priorities}}
+    <li data-testid="priority-row-{{$p.ID}}">
+      <form method="post" action="/projects/{{$pid}}/settings" hx-post="/projects/{{$pid}}/settings" hx-swap="none" class="meta-row">
+        <input type="hidden" name="section" value="priority">
+        <input type="hidden" name="kind" value="priority">
+        <input type="hidden" name="id" value="{{$p.ID}}">
+        <input type="text" name="name" value="{{$p.Name}}" aria-label="Prioritäts-Name" data-testid="priority-name-{{$p.ID}}">
+        <input type="color" name="color" value="{{$p.Color}}" aria-label="Prioritäts-Farbe" data-testid="priority-color-{{$p.ID}}">
+        <button type="submit" name="action" value="update" class="btn small" data-testid="priority-update-{{$p.ID}}">Speichern</button>
+        {{if gt $i 0}}
+        <button type="submit" name="action" value="reorder" class="btn small ghost" aria-label="Nach oben"
+                onclick="document.getElementById('prio-pos-{{$p.ID}}').value='{{sub $i 1}}'" data-testid="priority-up-{{$p.ID}}">↑</button>
+        <input type="hidden" id="prio-pos-{{$p.ID}}" name="position" value="0">
+        {{end}}
+        <button type="submit" name="action" value="delete" class="btn small danger" data-testid="priority-delete-{{$p.ID}}">Löschen</button>
+      </form>
+    </li>
+    {{end}}
+  </ul>
+  <form method="post" action="/projects/{{$pid}}/settings" hx-post="/projects/{{$pid}}/settings" hx-swap="none" class="meta-row">
+    <input type="hidden" name="section" value="priority">
+    <input type="hidden" name="kind" value="priority">
+    <input type="hidden" name="action" value="add">
+    <input type="text" name="name" placeholder="Neue Priorität" aria-label="Neue Priorität" data-testid="priority-new-name">
+    <input type="color" name="color" value="#888888" aria-label="Prioritäts-Farbe">
+    <button type="submit" class="btn small primary" data-testid="priority-add">Hinzufügen</button>
+  </form>
+</section>

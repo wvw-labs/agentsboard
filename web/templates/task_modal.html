@@ -1,0 +1,60 @@
+<div id="modal-slot" data-testid="modal-slot">
+<dialog id="task-dialog" data-testid="task-dialog" aria-labelledby="task-dialog-title">
+  <form method="post"
+        {{if .FormData.TaskID}}hx-post="/projects/{{.FormData.ProjectID}}/tasks/{{.FormData.TaskID}}"{{else}}hx-post="/projects/{{.FormData.ProjectID}}/tasks"{{end}}
+        hx-target="#modal-slot" hx-swap="outerHTML">
+    <h2 id="task-dialog-title" data-testid="task-dialog-title">{{if .FormData.TaskID}}Task bearbeiten{{else}}Neuer Task{{end}}</h2>
+    {{if .FormErr}}<p class="error-banner" role="alert" data-testid="task-form-error">{{.FormErr}}</p>{{end}}
+    <input type="hidden" name="lane_id" value="{{.FormData.LaneID}}">
+    <label for="task-description">Beschreibung</label>
+    <textarea id="task-description" name="description" required rows="3"
+              data-testid="task-description">{{.FormData.Description}}</textarea>
+    <p class="char-count"><span id="char-count" data-testid="char-count">0</span>/255 Zeichen</p>
+    <label for="task-owner">Owner</label>
+    <input id="task-owner" name="owner" value="{{.FormData.Owner}}" data-testid="task-owner">
+    <div class="form-row">
+      <div>
+        <label for="task-label">Label</label>
+        <select id="task-label" name="label_id" data-testid="task-label">
+          <option value="0">–</option>
+          {{range .Board.Labels}}<option value="{{.ID}}" {{if eq .ID $.FormData.LabelID}}selected{{end}}>{{.Name}}</option>{{end}}
+        </select>
+      </div>
+      <div>
+        <label for="task-module">Modul</label>
+        <select id="task-module" name="module_id" data-testid="task-module">
+          <option value="0">–</option>
+          {{range .Board.Modules}}<option value="{{.ID}}" {{if eq .ID $.FormData.ModuleID}}selected{{end}}>{{.Name}}</option>{{end}}
+        </select>
+      </div>
+      <div>
+        <label for="task-priority">Priorität</label>
+        <select id="task-priority" name="priority_id" data-testid="task-priority">
+          <option value="0">–</option>
+          {{range .Board.Priorities}}<option value="{{.ID}}" {{if eq .ID $.FormData.PriorityID}}selected{{end}}>{{.Name}}</option>{{end}}
+        </select>
+      </div>
+    </div>
+    <label for="task-due">Fällig am</label>
+    <input id="task-due" name="due_date" type="date" value="{{.FormData.DueDate}}" data-testid="task-due">
+    <div class="dialog-actions">
+      .{{if .FormData.TaskID}}
+      <button type="button" class="btn danger" data-testid="task-delete"
+              hx-post="/projects/{{.FormData.ProjectID}}/tasks/{{.FormData.TaskID}}/delete"
+              hx-confirm="Task wirklich löschen?">Löschen</button>
+      {{end}}
+      <button type="button" class="btn ghost" onclick="closeTaskDialog()">Abbrechen</button>
+      <button type="submit" class="btn primary" data-testid="task-save">Speichern</button>
+    </div>
+  </form>
+</dialog>
+<script>
+(function(){
+  var ta=document.getElementById('task-description');
+  var cc=document.getElementById('char-count');
+  function update(){cc.textContent=[...ta.value].length;}
+  ta.addEventListener('input',update);update();
+  document.getElementById('task-dialog').showModal();
+})();
+</script>
+</div>

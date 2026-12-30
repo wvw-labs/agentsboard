@@ -1,0 +1,169 @@
+package service
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"time"
+)
+
+// TaskFilter narrows a task list (used by the board and search).
+type TaskFilter struct {
+	ProjectRef string // empty = all projects
+	Owner      string
+	Label      string // label name
+	Module     string // module name
+	Priority   string // priority name
+	Status     string // "open", "done" or a lane name
+	DueBefore  *time.Time
+	DueAfter   *time.Time
+	Overdue    bool
+	Text       string
+	Limit      int // 0 = no limit
+}
+
+// SearchTasks searches tasks across (or within) projects.
+func (s *Service) SearchTasks(ctx context.Context, f TaskFilter) ([]Task, error) {
+	var conds []string
+	var args []any
+	if f.ProjectRef != "" {
+		conds = append(conds, "(UPPER(p.key) = UPPER(?) OR t.project_id = ?)")
+		args = append(args, f.ProjectRef, f.ProjectRef)
+	}
+	if f.Owner != "" {
+		conds = append(conds, "t.owner = ?")
+		args = append(args, f.Owner)
+	}
+	if f.Label != "" {
+		conds = append(conds, "lb.name = ?")
+		args = append(args, f.Label)
+	}
+	if f.Module != "" {
+		conds = append(conds, "m.name = ?")
+		args = append(args, f.Module)
+	}
+	if f.Priority != "" {
+		conds = append(conds, "pr.name = ?")
+		args = append(args, f.Priority)
+	}
+	if f.Status != "" {
+		switch strings.ToLower(f.Status) {
+		case "open":
+			conds = append(conds, "l.is_done = 0")
+		case "done":
+			conds = append(conds, "l.is_done = 1")
+		default:
+			conds = append(conds, "l.name = ?")
+			args = append(args, f.Status)
+		}
+	}
+	if f.DueBefore != nil {
+		conds = append(conds, "t.due_date IS NOT NULL AND t.due_date < ?")
+		args = append(args, fmtTime(*f.DueBefore))
+	}
+	if f.DueAfter != nil {
+		conds = append(conds, "t.due_date IS NOT NULL AND t.due_date > ?")
+		args = append(args, fmtTime(*f.DueAfter))
+	}
+	if f.Overdue {
+		conds = append(conds, "l.is_done = 0 AND t.due_date IS NOT NULL AND t.due_date < ?")
+		args = append(args, fmtTime(time.Now()))
+	}
+	if f.Text != "" {
+		conds = append(conds, "t.description LIKE ? COLLATE NOCASE")
+		args = append(args, "%"+f.Text+"%")
+	}
+	where := ""
+	if len(conds) > 0 {
+		where = "WHERE " + strings.Join(conds, " AND ")
+	}
+	order := "ORDER BY t.lane_id, t.position, t.id"
+	if f.Limit > 0 {
+		order = fmt.Sprintf("LIMIT %d", f.Limit)
+	}
+	return s.queryTasksRaw(ctx, taskSelectSQL+" "+where+" "+order, args...)
+}
+
+func (s *Service) queryTasksRaw(ctx context.Context, query string, args ...any) ([]Task, error) {
+	rows, err := s.db.SQLDB().QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Task
+	for rows.Next() {
+		t, err := scanTask(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, *t)
+	}
+	return out, rows.Err()
+}
+
+// FilterTasks applies a TaskFilter to an in-memory task slice (board view).
+func FilterTasks(tasks []Task, f TaskFilter) []Task {
+	var out []Task
+	for _, t := range tasks {
+		if f.Owner != "" && t.Owner != f.Owner {
+			continue
+		}
+		if f.Label != "" && t.LabelName != f.Label {
+			continue
+		}
+		if f.Module != "" && t.ModuleName != f.Module {
+			continue
+		}
+		if f.Priority != "" && t.PriorityName != f.Priority {
+			continue
+		}
+		if f.Status != "" {
+			switch strings.ToLower(f.Status) {
+			case "open":
+				if t.LaneIsDone {
+					continue
+				}
+			case "done":
+				if !t.LaneIsDone {
+					continue
+				}
+			default:
+				if t.LaneName != f.Status {
+					continue
+				}
+			}
+		}
+		if f.DueBefore != nil && (t.DueDate == nil || !t.DueDate.Before(*f.DueBefore)) {
+			continue
+		}
+		if f.DueAfter != nil && (t.DueDate == nil || !t.DueDate.After(*f.DueAfter)) {
+			continue
+		}
+		if f.Overdue && !t.Overdue {
+			continue
+		}
+		if f.Text != "" && !strings.Contains(strings.ToLower(t.Description), strings.ToLower(f.Text)) {
+			continue
+		}
+		out = append(out, t)
+	}
+	return out
+}
+
+// TaskOwners returns the distinct non-empty owners of a project's tasks.
+func (s *Service) TaskOwners(ctx context.Context, projectID int64) ([]string, error) {
+	rows, err := s.db.SQLDB().QueryContext(ctx, `SELECT DISTINCT owner FROM tasks WHERE project_id = ? AND owner != '' ORDER BY owner`, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var o string
+		if err := rows.Scan(&o); err != nil {
+			return nil, err
+		}
+		out = append(out, o)
+	}
+	return out, rows.Err()
+}
