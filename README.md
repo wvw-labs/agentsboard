@@ -35,6 +35,19 @@ gebunden. Wer das Board im Netz freigeben will, setzt `--addr 0.0.0.0:8080`
 hinter einen Reverse-Proxy mit Auth. Cross-Origin-Schreibzugriffe werden
 über `http.CrossOriginProtection` bzw. Origin-Prüfung für `/mcp` abgewiesen.
 
+## Docker
+
+```bash
+docker build -t agentsboard .
+docker run -p 127.0.0.1:8080:8080 -v kanban-data:/data agentsboard
+# oder:
+docker compose up -d
+```
+
+Das Image ist zweistufig (Go-Build → Alpine-Runtime, non-root, Healthcheck).
+Die SQLite-Datei liegt im Volume `/data` (`KANBAN_DB=/data/kanban.db`).
+Port-Binding bewusst auf `127.0.0.1` — die App hat keine Authentifizierung.
+
 ## Tests
 
 ```bash

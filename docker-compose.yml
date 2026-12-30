@@ -1,0 +1,13 @@
+services:
+  agentsboard:
+    build: .
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - kanban-data:/data
+    environment:
+      - TZ=Europe/Zurich
+    restart: unless-stopped
+
+volumes:
+  kanban-data:
