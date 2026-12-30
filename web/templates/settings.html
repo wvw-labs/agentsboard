@@ -11,7 +11,9 @@
     <input id="set-name" name="name" value="{{.Board.Project.Name}}" required data-testid="settings-project-name">
     <label for="set-desc">Beschreibung</label>
     <textarea id="set-desc" name="description" data-testid="settings-project-description">{{.Board.Project.Description}}</textarea>
-    <button type="submit" class="btn primary" data-testid="settings-project-save">Speichern</button>
+    <div class="form-actions">
+      <button type="submit" class="btn primary" data-testid="settings-project-save">Speichern</button>
+    </div>
   </form>
 </section>
 
@@ -21,7 +23,7 @@
   <h2>Lanes</h2>
   <ul class="meta-list">
     {{range $i, $l := .Board.Lanes}}
-    <li data-testid="lane-row-{{$l.ID}}">
+    <li class="lane-row" data-testid="lane-row-{{$l.ID}}">
       <form method="post" action="/projects/{{$pid}}/settings" hx-post="/projects/{{$pid}}/settings" hx-swap="none" class="meta-row">
         <input type="hidden" name="section" value="lane">
         <input type="hidden" name="kind" value="lane">
@@ -61,9 +63,11 @@
         <input type="hidden" name="name" value="{{$l.Name}}">
         {{if $l.IsDone}}<input type="hidden" name="is_done" value="1">{{end}}
         <input type="hidden" name="action" value="delete">
-        <select name="position" aria-label="Ziel-Lane beim Löschen" data-testid="lane-target-{{$l.ID}}">
-          {{range $.Board.Lanes}}{{if ne .ID $l.ID}}<option value="{{.ID}}">→ {{.Name}}</option>{{end}}{{end}}
-        </select>
+        <label class="filter-check small-label">Tasks bei Löschung verschieben nach:
+          <select name="position" aria-label="Ziel-Lane beim Löschen" data-testid="lane-target-{{$l.ID}}">
+            {{range $.Board.Lanes}}{{if ne .ID $l.ID}}<option value="{{.ID}}">{{.Name}}</option>{{end}}{{end}}
+          </select>
+        </label>
         <button type="submit" class="btn small danger" data-testid="lane-delete-{{$l.ID}}">Löschen</button>
       </form>
     </li>

@@ -192,4 +192,10 @@ dialog input, dialog textarea, dialog select { width: 100%; }
   .lane { max-width: 100%; min-width: 100%; max-height: none; }
   .form-row { grid-template-columns: 1fr; }
   .filter-bar { flex-direction: column; align-items: stretch; }
-}
+}.small-label { display: inline-flex; align-items: center; gap: .35rem; font-size: .78rem; color: var(--muted); }
+
+/* Einstellungen: Lane-Zeile als eine Zeile */
+.lane-row { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; padding: .45rem 0; }
+.lane-row form { display: flex; gap: .4rem; align-items: center; margin: 0; }
+.lane-row input[type=text] { width: 170px; }
+.form-actions { margin-top: .7rem; }
