@@ -473,12 +473,15 @@ test('Dashboard: Sortierung und Archivierung', async ({ cleanPage: page }) => {
   await page.getByTestId('dashboard-sort').selectOption('name');
   await expect(page.locator('[data-testid^="project-card-"]').first()).toContainText('Alpha Projekt');
 
-  // Archivieren blendet genau diese Karte aus
+  // Archivieren nur in den Einstellungen: Karte öffnen, dort archivieren
   const firstId = await page.locator('[data-testid^="project-card-"]').first().getAttribute('data-testid').then(t => t.split('-')[2]);
-  const archived = await clickUntil(page, `archive-project-${firstId}`, async () => {
-    return await page.getByTestId(`project-card-${firstId}`).count() === 0;
-  });
-  expect(archived).toBe(true);
+  await page.locator(`[data-testid="project-card-${firstId}"]`).click();
+  await page.getByTestId('open-settings').click();
+  await page.getByTestId('archive-project-toggle').click();
+  for (let i = 0; i < 3; i++) {
+    try { await page.goto('/'); break; } catch { /* Hx-Refresh-Reload läuft noch */ }
+  }
+  await expect(page.getByTestId(`project-card-${firstId}`)).toHaveCount(0);
 
   // Mit Checkbox wieder sichtbar
   await page.getByTestId('dashboard-show-archived').check();

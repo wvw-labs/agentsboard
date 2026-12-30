@@ -35,11 +35,6 @@
       <span class="{{if gt .OverdueTasks 0}}overdue{{end}}" data-testid="project-overdue-{{.ID}}">{{.OverdueTasks}} überfällig</span>
     </p>
   </a>
-  <form method="post" action="/projects/{{.ID}}/archive" hx-post="/projects/{{.ID}}/archive" hx-swap="none" class="archive-form">
-    <input type="hidden" name="archived" value="{{if .Archived}}0{{else}}1{{end}}">
-    <button type="submit" class="btn small ghost archive-btn" data-testid="archive-project-{{.ID}}"
-            title="{{if .Archived}}Wiederherstellen{{else}}Archivieren{{end}}">{{if .Archived}}↩{{else}}📦{{end}}</button>
-  </form>
 </div>
 {{else}}
   <p class="muted" data-testid="no-projects">Noch keine Projekte. Lege eines an!</p>

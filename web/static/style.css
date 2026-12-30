@@ -209,7 +209,4 @@ a.project-card:hover { border-color: var(--accent); }
 .topnav { display: flex; gap: .5rem; }
 .owner-chip { background: var(--lane-bg); border: 1px solid var(--border); border-radius: 8px; padding: .1rem .5rem; font-size: .85rem; }
 
-.project-card-wrap { position: relative; }
-.archive-form { position: absolute; top: .6rem; right: .6rem; margin: 0; }
-.archive-btn { padding: .2rem .45rem; }
 .card-archived { opacity: .55; }

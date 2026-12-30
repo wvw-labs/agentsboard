@@ -171,8 +171,16 @@
 <section class="settings-section danger-zone" data-testid="settings-danger">
   <h2>Gefahrenzone</h2>
   <p class="muted">Löscht das Projekt „{{.Board.Project.Name}}“ ({{.Board.Project.Key}}) mit allen Lanes, Labels, Modulen, Prioritäten und Tasks.</p>
-  <button class="btn danger" type="button" data-testid="delete-project-open"
-          onclick="document.getElementById('delete-project-dialog').showModal()">Projekt löschen</button>
+  <div class="dialog-actions" style="justify-content: flex-start;">
+    <form method="post" action="/projects/{{.Board.Project.ID}}/archive" hx-post="/projects/{{.Board.Project.ID}}/archive" hx-swap="none">
+      <input type="hidden" name="archived" value="{{if .Board.Project.Archived}}0{{else}}1{{end}}">
+      <button type="submit" class="btn" data-testid="archive-project-toggle">
+        {{if .Board.Project.Archived}}↩ Wiederherstellen{{else}}📦 Archivieren{{end}}
+      </button>
+    </form>
+    <button class="btn danger" type="button" data-testid="delete-project-open"
+            onclick="document.getElementById('delete-project-dialog').showModal()">Projekt löschen</button>
+  </div>
 </section>
 
 <dialog id="delete-project-dialog" data-testid="delete-project-dialog" aria-labelledby="delete-project-title">
