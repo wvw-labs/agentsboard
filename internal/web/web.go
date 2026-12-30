@@ -45,6 +45,8 @@ func New(svc *service.Service, log *slog.Logger, mcpHandler http.Handler) *Serve
 	mux.HandleFunc("POST /projects/{id}/tasks/{task}/move", s.moveTask)
 	mux.HandleFunc("GET /projects/{id}/settings", s.settings)
 	mux.HandleFunc("POST /projects/{id}/settings", s.updateSettings)
+	mux.HandleFunc("GET /settings", s.globalSettings)
+	mux.HandleFunc("POST /settings", s.updateGlobalSettings)
 	if mcpHandler != nil {
 		mux.Handle("/mcp", s.originCheck(mcpHandler))
 	}
@@ -258,7 +260,7 @@ func (s *Server) board(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), statusFor(err))
 		return
 	}
-	owners, err := s.svc.TaskOwners(r.Context(), b.Project.ID)
+	owners, err := s.svc.GlobalOwnerUnion(r.Context(), b.Project.ID)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -460,10 +462,12 @@ func (s *Server) renderModal(w http.ResponseWriter, r *http.Request, b *service.
 		errMsg = verr.Error()
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	owners, _ := s.svc.GlobalOwnerUnion(r.Context(), b.Project.ID)
 	data := map[string]any{
 		"Board":    b,
 		"FormData": fd,
 		"FormErr":  errMsg,
+		"Owners":   owners,
 	}
 	if err := rootweb.Tmpl.ExecuteTemplate(w, "task_modal.html", data); err != nil {
 		s.log.Error("render modal", "err", err)
@@ -553,4 +557,42 @@ func metaOpFromForm(form func(string) string) (service.MetaOp, error) {
 		op.IsDone = &v
 	}
 	return op, nil
+}
+
+// --- globale Einstellungen ---
+
+func (s *Server) globalSettings(w http.ResponseWriter, r *http.Request) {
+	g, err := s.svc.GetGlobalSettings(r.Context())
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	s.render(w, r, "global_settings.html", map[string]any{
+		"Title":      "Globale Einstellungen",
+		"Global":     g,
+		"ContentTpl": "content-global",
+	})
+}
+
+func (s *Server) updateGlobalSettings(w http.ResponseWriter, r *http.Request) {
+	form := r.FormValue
+	g, err := s.svc.GetGlobalSettings(r.Context())
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	section := form("section")
+	switch section {
+	case "owners", "lanes", "labels", "modules", "priorities":
+	default:
+		http.Error(w, "Unbekannter Bereich", http.StatusBadRequest)
+		return
+	}
+	isDone := form("is_done") == "1"
+	g = service.MutateGlobal(g, section, form("action"), form("name"), form("color"), isDone)
+	if err := s.svc.SetGlobalSettings(r.Context(), g); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	refresh(w)
 }

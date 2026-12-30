@@ -415,3 +415,29 @@ test('Projekt löschen über Bestätigungs-Modal', async ({ cleanPage: page }) =
   await expect(page).toHaveURL(/\/$/);
   await expect(page.locator(`[data-testid="project-card-${pid}"]`)).toHaveCount(0);
 });
+
+test('Globale Einstellungen: Owner und Defaults', async ({ cleanPage: page }) => {
+  await page.goto('/settings');
+  // Owner global hinzufügen
+  await page.getByTestId('global-owner-new').fill('zed');
+  await page.getByTestId('global-owner-add').click();
+  await expect(page.getByTestId('global-owner-row-zed')).toBeVisible();
+  // Lane-Default hinzufügen
+  await page.getByTestId('global-lane-new').fill('QA');
+  await page.getByTestId('settings-global-lanes').getByRole('button', { name: 'Hinzufügen' }).click();
+  await expect(page.locator('[data-testid="settings-global-lanes"] li', { hasText: 'QA' })).toBeVisible();
+
+  // Neues Projekt erbt die Defaults
+  await page.goto('/');
+  await page.getByTestId('new-project-open').click();
+  await page.getByTestId('project-name').fill('Global Erbt');
+  await page.getByTestId('project-create').click();
+  await page.locator('[data-testid^="project-card-"]').last().click();
+  await expect(page.locator('.lane', { hasText: 'QA' })).toBeVisible();
+
+  // Owner-Datalist im Task-Modal enthält den globalen Owner
+  await page.locator('[data-testid^="lane-add-"]').first().click();
+  await expect(page.getByTestId('task-dialog')).toBeVisible();
+  const options = await page.locator('#owner-options option').evaluateAll(els => els.map(e => (e as HTMLOptionElement).value));
+  expect(options).toContain('zed');
+});

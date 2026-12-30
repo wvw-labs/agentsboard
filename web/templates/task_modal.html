@@ -11,7 +11,10 @@
               data-testid="task-description">{{.FormData.Description}}</textarea>
     <p class="char-count"><span id="char-count" data-testid="char-count">0</span>/255 Zeichen</p>
     <label for="task-owner">Owner</label>
-    <input id="task-owner" name="owner" value="{{.FormData.Owner}}" data-testid="task-owner">
+    <input id="task-owner" name="owner" value="{{.FormData.Owner}}" list="owner-options" data-testid="task-owner">
+    <datalist id="owner-options">
+      {{range .Owners}}<option value="{{.}}"></option>{{end}}
+    </datalist>
     <div class="form-row">
       <div>
         <label for="task-label">Label</label>

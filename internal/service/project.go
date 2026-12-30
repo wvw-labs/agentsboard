@@ -117,30 +117,34 @@ func (s *Service) CreateProject(ctx context.Context, name, description string) (
 			return fmt.Errorf("Projekt anlegen: %w", err)
 		}
 		id := mustID(res)
-		for i, l := range defaultLanes {
+		g, err := getGlobalTx(ctx, tx)
+		if err != nil {
+			return err
+		}
+		for i, l := range g.Lanes {
 			if _, err := tx.ExecContext(ctx,
 				`INSERT INTO lanes (project_id, name, position, is_done) VALUES (?, ?, ?, ?)`,
-				id, l.name, i, boolInt(l.isDone)); err != nil {
+				id, l.Name, i, boolInt(l.IsDone)); err != nil {
 				return err
 			}
 		}
-		for _, l := range defaultLabels {
+		for _, l := range g.Labels {
 			if _, err := tx.ExecContext(ctx,
 				`INSERT INTO labels (project_id, name, color) VALUES (?, ?, ?)`,
 				id, l.Name, l.Color); err != nil {
 				return err
 			}
 		}
-		for _, m := range defaultModules {
+		for _, m := range g.Modules {
 			if _, err := tx.ExecContext(ctx,
 				`INSERT INTO modules (project_id, name) VALUES (?, ?)`, id, m); err != nil {
 				return err
 			}
 		}
-		for i, pr := range defaultPriorities {
+		for i, pr := range g.Priorities {
 			if _, err := tx.ExecContext(ctx,
 				`INSERT INTO priorities (project_id, name, color, rank) VALUES (?, ?, ?, ?)`,
-				id, pr.name, pr.color, i); err != nil {
+				id, pr.Name, pr.Color, i); err != nil {
 				return err
 			}
 		}

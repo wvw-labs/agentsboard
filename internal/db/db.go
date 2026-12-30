@@ -146,6 +146,10 @@ var migrations = []string{
 	);`,
 	`CREATE INDEX IF NOT EXISTS idx_tasks_lane ON tasks(lane_id, position);`,
 	`CREATE INDEX IF NOT EXISTS idx_tasks_project ON tasks(project_id);`,
+	`CREATE TABLE IF NOT EXISTS settings (
+		key TEXT PRIMARY KEY,
+		value TEXT NOT NULL
+	);`,
 }
 
 func (d *DB) migrate(ctx context.Context) error {
