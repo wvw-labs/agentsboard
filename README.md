@@ -22,7 +22,7 @@ Demo-freier Startzustand). Ohne Flags:
 | Flag | Default | Beschreibung |
 |---|---|---|
 | `--addr` | `127.0.0.1:8080` | Listen-Adresse des Webservers |
-| `--db` | `$AGENTSBOARD_DB` (auch `$KANBAN_DB`) oder `./data/agentsboard.db` | SQLite-Datei |
+| `--db` | `$AGENTSBOARD_DB` oder `./data/agentsboard.db` | SQLite-Datei |
 | `--mcp` | aus | MCP-Server auf stdio betreiben (nur Protokoll auf stdout, Logs auf stderr) |
 
 Webserver und stdio-MCP können gleichzeitig auf derselben DB-Datei arbeiten
