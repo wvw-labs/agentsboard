@@ -45,7 +45,7 @@ type registry struct{ svc *service.Service }
 type listProjectsIn struct{}
 
 func (r *registry) listProjects(ctx context.Context, _ *sdk.CallToolRequest, _ listProjectsIn) (*sdk.CallToolResult, any, error) {
-	projects, err := r.svc.ListProjects(ctx)
+	projects, err := r.svc.ListProjects(ctx, "created", true)
 	if err != nil {
 		return nil, nil, err
 	}

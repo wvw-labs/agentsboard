@@ -36,6 +36,7 @@ func New(svc *service.Service, log *slog.Logger, mcpHandler http.Handler) *Serve
 	mux.HandleFunc("GET /{$}", s.dashboard)
 	mux.HandleFunc("POST /projects", s.createProject)
 	mux.HandleFunc("POST /projects/{id}/delete", s.deleteProject)
+	mux.HandleFunc("POST /projects/{id}/archive", s.archiveProject)
 	mux.HandleFunc("GET /projects/{id}", s.board)
 	mux.HandleFunc("POST /projects/{id}/tasks", s.createTask)
 	mux.HandleFunc("GET /projects/{id}/tasks/new", s.newTask)
@@ -55,7 +56,14 @@ func New(svc *service.Service, log *slog.Logger, mcpHandler http.Handler) *Serve
 
 // Handler returns the fully wrapped HTTP handler.
 func (s *Server) Handler() http.Handler {
-	return s.cop.Handler(recoverer(s.log, s.bodyLimit(s.mux)))
+	return s.cop.Handler(accessLog(s.log, recoverer(s.log, s.bodyLimit(s.mux))))
+}
+
+func accessLog(log *slog.Logger, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		log.Info("req", "method", r.Method, "path", r.URL.Path)
+		next.ServeHTTP(w, r)
+	})
 }
 
 func recoverer(log *slog.Logger, next http.Handler) http.Handler {
@@ -196,15 +204,22 @@ func anyFilter(f service.TaskFilter) bool {
 // --- dashboard ---
 
 func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
-	projects, err := s.svc.ListProjects(r.Context())
+	sort := r.URL.Query().Get("sort")
+	if sort == "" {
+		sort = "created"
+	}
+	showArchived := r.URL.Query().Get("archived") == "1"
+	projects, err := s.svc.ListProjects(r.Context(), sort, showArchived)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 	s.render(w, r, "dashboard.html", map[string]any{
-		"Title":      "Dashboard",
-		"Projects":   projects,
-		"ContentTpl": "content-dash",
+		"Title":        "Dashboard",
+		"Projects":     projects,
+		"Sort":         sort,
+		"ShowArchived": showArchived,
+		"ContentTpl":   "content-dash",
 	})
 }
 
@@ -592,6 +607,16 @@ func (s *Server) updateGlobalSettings(w http.ResponseWriter, r *http.Request) {
 	g = service.MutateGlobal(g, section, form("action"), form("name"), form("color"), isDone)
 	if err := s.svc.SetGlobalSettings(r.Context(), g); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	refresh(w)
+}
+
+// archiveProject archived/unarchives a project.
+func (s *Server) archiveProject(w http.ResponseWriter, r *http.Request) {
+	archived := r.FormValue("archived") == "1"
+	if err := s.svc.ArchiveProject(r.Context(), r.PathValue("id"), archived); err != nil {
+		http.Error(w, err.Error(), statusFor(err))
 		return
 	}
 	refresh(w)

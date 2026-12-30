@@ -53,6 +53,8 @@ type Project struct {
 	DoneTasks      int       `json:"done_tasks"`
 	OverdueTasks   int       `json:"overdue_tasks"`
 	Progress       float64   `json:"progress"` // 0..1
+	Archived       bool      `json:"archived"`
+	LastActivity   time.Time `json:"last_activity"`
 }
 
 type Lane struct {
@@ -210,14 +212,22 @@ func uniqueKey(ctx context.Context, tx db.TxIface, name string) (string, error) 
 // scanProject scans a projects row plus optional stats columns.
 func scanProject(row dbQuery) (*Project, error) {
 	var p Project
-	var createdAt string
-	err := row.Scan(&p.ID, &p.Key, &p.Name, &p.Description, &p.NextTaskNumber, &createdAt)
+	var createdAt, lastActivity string
+	var archived int
+	err := row.Scan(&p.ID, &p.Key, &p.Name, &p.Description, &p.NextTaskNumber, &createdAt, &archived, &lastActivity)
 	if err != nil {
 		return nil, err
 	}
-	p.CreatedAt, err = parseTime(createdAt)
-	if err != nil {
+	p.Archived = archived != 0
+	if p.CreatedAt, err = parseTime(createdAt); err != nil {
 		return nil, err
+	}
+	if lastActivity != "" {
+		if p.LastActivity, err = parseTime(lastActivity); err != nil {
+			return nil, err
+		}
+	} else {
+		p.LastActivity = p.CreatedAt
 	}
 	return &p, nil
 }
@@ -227,7 +237,7 @@ type dbQuery interface {
 }
 
 func loadProject(ctx context.Context, tx db.TxIface, id int64) (*Project, error) {
-	row := tx.QueryRowContext(ctx, `SELECT id, key, name, description, next_task_number, created_at FROM projects WHERE id = ?`, id)
+	row := tx.QueryRowContext(ctx, `SELECT id, key, name, description, next_task_number, created_at, archived, last_activity FROM projects WHERE id = ?`, id)
 	p, err := scanProject(row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("Projekt %d: %w", id, ErrNotFound)
@@ -243,9 +253,9 @@ func findProject(ctx context.Context, tx db.TxIface, ref string) (*Project, erro
 	}
 	var row *sql.Row
 	if id, err := parseInt(ref); err == nil {
-		row = tx.QueryRowContext(ctx, `SELECT id, key, name, description, next_task_number, created_at FROM projects WHERE id = ?`, id)
+		row = tx.QueryRowContext(ctx, `SELECT id, key, name, description, next_task_number, created_at, archived, last_activity FROM projects WHERE id = ?`, id)
 	} else {
-		row = tx.QueryRowContext(ctx, `SELECT id, key, name, description, next_task_number, created_at FROM projects WHERE UPPER(key) = UPPER(?)`, ref)
+		row = tx.QueryRowContext(ctx, `SELECT id, key, name, description, next_task_number, created_at, archived, last_activity FROM projects WHERE UPPER(key) = UPPER(?)`, ref)
 	}
 	p, err := scanProject(row)
 	if errors.Is(err, sql.ErrNoRows) {

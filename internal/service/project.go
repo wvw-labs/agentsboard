@@ -12,8 +12,19 @@ import (
 )
 
 // ListProjects returns all projects including dashboard statistics.
-func (s *Service) ListProjects(ctx context.Context) ([]Project, error) {
-	rows, err := s.db.SQLDB().QueryContext(ctx, `
+func (s *Service) ListProjects(ctx context.Context, sort string, includeArchived bool) ([]Project, error) {
+	where := ""
+	if !includeArchived {
+		where = "WHERE p.archived = 0"
+	}
+	orderBy := "ORDER BY p.created_at DESC, p.id DESC"
+	switch sort {
+	case "name":
+		orderBy = "ORDER BY p.name COLLATE NOCASE, p.id"
+	case "activity":
+		orderBy = "ORDER BY p.last_activity DESC, p.created_at DESC, p.id DESC"
+	}
+	rows, err := s.db.SQLDB().QueryContext(ctx, fmt.Sprintf(`
 		SELECT p.id, p.key, p.name, p.description, p.next_task_number, p.created_at,
 			COUNT(t.id),
 			COALESCE(SUM(CASE WHEN l.is_done = 1 THEN 1 ELSE 0 END), 0),
@@ -21,8 +32,9 @@ func (s *Service) ListProjects(ctx context.Context) ([]Project, error) {
 		FROM projects p
 		LEFT JOIN tasks t ON t.project_id = p.id
 		LEFT JOIN lanes l ON l.id = t.lane_id
+		%s
 		GROUP BY p.id
-		ORDER BY p.created_at, p.id`, fmtTime(time.Now()))
+		%s`, where, orderBy), fmtTime(time.Now()))
 	if err != nil {
 		return nil, err
 	}
@@ -62,7 +74,7 @@ func (s *Service) GetProject(ctx context.Context, ref string) (*Project, error) 
 	if err != nil {
 		return nil, err
 	}
-	projects, err := s.ListProjects(ctx)
+	projects, err := s.ListProjects(ctx, "created", true)
 	if err != nil {
 		return nil, err
 	}
@@ -188,6 +200,7 @@ func (s *Service) UpdateProject(ctx context.Context, ref, name, description stri
 				return err
 			}
 		}
+		touchActivity(ctx, tx, p.ID)
 		out, err = loadProject(ctx, tx, p.ID)
 		return err
 	})
@@ -463,6 +476,7 @@ func (s *Service) CreateTask(ctx context.Context, projectRef, description, owner
 		if err := renumberLane(ctx, tx, lane.ID); err != nil {
 			return err
 		}
+		touchActivity(ctx, tx, p.ID)
 		t, err = resolveTaskRef(ctx, tx, fmt.Sprintf("%d", taskID))
 		return err
 	})
@@ -597,6 +611,7 @@ func (s *Service) UpdateTask(ctx context.Context, ref string, u TaskUpdate) (*Ta
 		if dueDate != nil {
 			dueStr = fmtTime(*dueDate)
 		}
+		touchActivity(ctx, tx, old.ProjectID)
 		if _, err := tx.ExecContext(ctx, `
 			UPDATE tasks SET description = ?, owner = ?, label_id = ?, module_id = ?, priority_id = ?, due_date = ?, lane_id = ?, updated_at = ?
 			WHERE id = ?`,
@@ -622,6 +637,7 @@ func (s *Service) DeleteTask(ctx context.Context, ref string) error {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM tasks WHERE id = ?`, t.ID); err != nil {
 			return err
 		}
+		touchActivity(ctx, tx, t.ProjectID)
 		return renumberLane(ctx, tx, t.LaneID)
 	})
 }
@@ -669,6 +685,7 @@ func mergeOrder(ctx context.Context, tx db.TxIface, laneID int64, moved *Task, o
 		if _, err := tx.ExecContext(ctx, `UPDATE tasks SET lane_id = ?, position = 999999 WHERE id = ?`, laneID, movedTaskID); err != nil {
 			return err
 		}
+		touchActivity(ctx, tx, moved.ProjectID)
 	}
 	rows, err := tx.QueryContext(ctx, `SELECT id FROM tasks WHERE lane_id = ? ORDER BY position, id`, laneID)
 	if err != nil {
@@ -727,4 +744,23 @@ func mergeOrder(ctx context.Context, tx db.TxIface, laneID int64, moved *Task, o
 		}
 	}
 	return nil
+}
+
+// ArchiveProject archived or unarchives a project.
+func (s *Service) ArchiveProject(ctx context.Context, ref string, archived bool) error {
+	return s.db.Tx(ctx, func(tx db.TxIface) error {
+		p, err := findProject(ctx, tx, ref)
+		if err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx,
+			`UPDATE projects SET archived = ?, last_activity = ? WHERE id = ?`,
+			boolInt(archived), fmtTime(time.Now()), p.ID)
+		return err
+	})
+}
+
+// touchActivity marks the project's last activity.
+func touchActivity(ctx context.Context, tx db.TxIface, projectID int64) {
+	_, _ = tx.ExecContext(ctx, `UPDATE projects SET last_activity = ? WHERE id = ?`, fmtTime(time.Now()), projectID)
 }

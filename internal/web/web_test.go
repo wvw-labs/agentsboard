@@ -88,7 +88,7 @@ func TestDashboardAndProjectFlow(t *testing.T) {
 	if res.StatusCode != 200 || res.Header.Get("Hx-Refresh") != "true" {
 		t.Fatalf("create project: %d refresh=%q", res.StatusCode, res.Header.Get("Hx-Refresh"))
 	}
-	projects, _ := svc.ListProjects(ctx)
+	projects, _ := svc.ListProjects(ctx, "created", false)
 	if len(projects) != 1 || projects[0].Key != "WEBTES" {
 		t.Fatalf("projects: %+v", projects)
 	}

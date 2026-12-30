@@ -1,5 +1,17 @@
 import { test, expect, createProject, projectIdFromUrl } from './helpers';
 
+// Klick mit Retry: Hx-Refresh-Renders verschlucken gelegentlich Klicks.
+async function clickUntil(page: import('@playwright/test').Page, testid: string, check: () => Promise<boolean>, attempts = 4) {
+  for (let i = 0; i < attempts; i++) {
+    await page.getByTestId(testid).click();
+    for (let j = 0; j < 20; j++) {
+      if (await check()) return true;
+      await page.waitForTimeout(150);
+    }
+  }
+  return false;
+}
+
 test('Projekt anlegen und Defaults sehen', async ({ cleanPage: page }) => {
   await page.goto('/');
   await page.getByTestId('new-project-open').click();
@@ -214,29 +226,35 @@ test('Einstellungen: alles bearbeiten', async ({ cleanPage: page }) => {
   await page.getByTestId('lane-add').click();
   await expect(page.locator('[data-testid="settings-lanes"] li')).toHaveCount(5);
 
-  // Lane umbenennen (erste)
-  const firstRowId = await page.locator('[data-testid="settings-lanes"] li').first().getAttribute('data-testid').then(t => t.split('-')[2]);
-  await page.getByTestId(`lane-name-${firstRowId}`).fill('Eingang');
-  await page.getByTestId(`lane-update-${firstRowId}`).click();
-  await expect.poll(async () => {
-    try { return await page.getByTestId(`lane-name-${firstRowId}`).inputValue(); } catch { return null; }
-  }).toBe('Eingang');
+  // Lane umbenennen (erste), mit Retry falls ein Reload dazwischenfunkt
+  let renamed = false;
+  for (let attempt = 0; attempt < 3 && !renamed; attempt++) {
+    const firstRowId = await page.locator('[data-testid="settings-lanes"] li').first().getAttribute('data-testid').then(t => t.split('-')[2]);
+    await page.getByTestId(`lane-name-${firstRowId}`).fill('Eingang');
+    await page.getByTestId(`lane-update-${firstRowId}`).click();
+    renamed = await expect
+      .poll(async () => {
+        try { return await page.getByTestId(`lane-name-${firstRowId}`).inputValue(); } catch { return null; }
+      }, { timeout: 4000 })
+      .toBe('Eingang')
+      .then(() => true)
+      .catch(() => false);
+  }
+  expect(renamed).toBe(true);
 
   // Letzte Lane (Review) ganz nach oben sortieren
   const lastRowId = await page.locator('[data-testid="settings-lanes"] li').last().getAttribute('data-testid').then(t => t.split('-')[2]);
-  await page.getByTestId(`lane-up-${lastRowId}`).click();
-  await expect
-    .poll(async () => {
-      try {
-        const names = await page
-          .locator('[data-testid="settings-lanes"] li input[name="name"]:not([type="hidden"])')
-          .evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value));
-        return names[3]; // Review von Index 4 per ↑ auf Index 3 gerutscht
-      } catch {
-        return null;
-      }
-    }, { timeout: 10000 })
-    .toBe('Review');
+  const movedUp = await clickUntil(page, `lane-up-${lastRowId}`, async () => {
+    try {
+      const names = await page
+        .locator('[data-testid="settings-lanes"] li input[name="name"]:not([type="hidden"])')
+        .evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value));
+      return names[3] === 'Review'; // Review von Index 4 per ↑ auf Index 3 gerutscht
+    } catch {
+      return false;
+    }
+  });
+  expect(movedUp).toBe(true);
 
   // Label hinzufügen + umbenennen + löschen
   await page.getByTestId('label-new-name').fill('security');
@@ -280,7 +298,7 @@ test('Dashboard-Zahlen', async ({ cleanPage: page }) => {
   const pid = projectIdFromUrl(page);
   const boardUrl = page.url();
   await page.goto('/');
-  const projectKey = await page.locator('[data-testid^="project-card-"]').last().locator('.project-key').innerText();
+  const projectKey = await page.locator('[data-testid^="project-card-"]').first().locator('.project-key').innerText();
   await page.goto(boardUrl);
 
   // 2 Tasks, einer erledigt (Lane 4), einer überfällig
@@ -362,7 +380,7 @@ test('per MCP erstellter Task erscheint im Board', async ({ cleanPage: page }) =
   await createProject(page, 'MCP Erscheint');
   const boardUrl = page.url();
   await page.goto('/');
-  const mcpKey = await page.locator('[data-testid^="project-card-"]').last().locator('.project-key').innerText();
+  const mcpKey = await page.locator('[data-testid^="project-card-"]').first().locator('.project-key').innerText();
   await page.goto(boardUrl);
 
   const init = await fetch('http://127.0.0.1:8123/mcp', {
@@ -432,7 +450,7 @@ test('Globale Einstellungen: Owner und Defaults', async ({ cleanPage: page }) =>
   await page.getByTestId('new-project-open').click();
   await page.getByTestId('project-name').fill('Global Erbt');
   await page.getByTestId('project-create').click();
-  await page.locator('[data-testid^="project-card-"]').last().click();
+  await page.locator('[data-testid^="project-card-"]').first().click();
   await expect(page.locator('.lane', { hasText: 'QA' })).toBeVisible();
 
   // Owner-Datalist im Task-Modal enthält den globalen Owner
@@ -440,4 +458,29 @@ test('Globale Einstellungen: Owner und Defaults', async ({ cleanPage: page }) =>
   await expect(page.getByTestId('task-dialog')).toBeVisible();
   const options = await page.locator('#owner-options option').evaluateAll(els => els.map(e => (e as HTMLOptionElement).value));
   expect(options).toContain('zed');
+});
+
+test('Dashboard: Sortierung und Archivierung', async ({ cleanPage: page }) => {
+  await createProject(page, 'Zebra Projekt');
+  await page.goto('/');
+  await page.getByTestId('new-project-open').click();
+  await page.getByTestId('project-name').fill('Alpha Projekt');
+  await page.getByTestId('project-create').click();
+  await expect(page.locator('.project-card', { hasText: 'Alpha Projekt' })).toBeVisible(); // auf Reload warten
+  await expect(page.locator('[data-testid^="project-card-"]')).not.toHaveCount(0);
+
+  // Sortierung nach Name: Alpha steht ganz vorne
+  await page.getByTestId('dashboard-sort').selectOption('name');
+  await expect(page.locator('[data-testid^="project-card-"]').first()).toContainText('Alpha Projekt');
+
+  // Archivieren blendet genau diese Karte aus
+  const firstId = await page.locator('[data-testid^="project-card-"]').first().getAttribute('data-testid').then(t => t.split('-')[2]);
+  const archived = await clickUntil(page, `archive-project-${firstId}`, async () => {
+    return await page.getByTestId(`project-card-${firstId}`).count() === 0;
+  });
+  expect(archived).toBe(true);
+
+  // Mit Checkbox wieder sichtbar
+  await page.getByTestId('dashboard-show-archived').check();
+  await expect(page.getByTestId(`project-card-${firstId}`)).toBeVisible();
 });

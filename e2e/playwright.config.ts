@@ -16,7 +16,7 @@ export default defineConfig({
   },
   webServer: {
     // App mit temporärer DB und fester Zeitzone starten
-    command: `rm -f /tmp/agentsboard-e2e.db* && cd .. && TZ=Europe/Zurich go run ./cmd/server --addr 127.0.0.1:${PORT} --db /tmp/agentsboard-e2e.db`,
+    command: `cd .. && CGO_ENABLED=0 go build -o /tmp/agentsboard-e2e-bin ./cmd/server && TZ=Europe/Zurich /tmp/agentsboard-e2e-bin --addr 127.0.0.1:${PORT} --db /tmp/agentsboard-e2e-$(date +%s%N).db`,
     url: `http://127.0.0.1:${PORT}/`,
     timeout: 120_000,
     reuseExistingServer: true,

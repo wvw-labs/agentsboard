@@ -30,7 +30,7 @@ export async function createProject(page: Page, name: string) {
   await page.getByTestId('project-create').click();
   await expect(page.locator('[data-testid^="project-card-"]').first()).toBeVisible();
   // zum Board des neuen Projekts (letztes Projekt)
-  const card = page.locator('[data-testid^="project-card-"]').last();
+  const card = page.locator('[data-testid^="project-card-"]').first(); // Default-Sortierung: neueste zuerst
   await card.click();
   await expect(page.getByTestId('board')).toBeVisible();
 }

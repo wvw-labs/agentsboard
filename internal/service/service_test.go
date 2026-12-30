@@ -372,7 +372,7 @@ func TestOverdueAndProgress(t *testing.T) {
 	if _, err := s.CreateTask(ctx, p.Key, "fällig", "", 0, 0, 0, &future, ""); err != nil {
 		t.Fatal(err)
 	}
-	projects, err := s.ListProjects(ctx)
+	projects, err := s.ListProjects(ctx, "created", false)
 	if err != nil {
 		t.Fatal(err)
 	}

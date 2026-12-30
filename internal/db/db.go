@@ -150,6 +150,8 @@ var migrations = []string{
 		key TEXT PRIMARY KEY,
 		value TEXT NOT NULL
 	);`,
+	`ALTER TABLE projects ADD COLUMN archived INTEGER NOT NULL DEFAULT 0;`,
+	`ALTER TABLE projects ADD COLUMN last_activity TEXT NOT NULL DEFAULT '';`,
 }
 
 func (d *DB) migrate(ctx context.Context) error {

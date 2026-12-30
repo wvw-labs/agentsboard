@@ -6,9 +6,21 @@
 
 {{if .FormError}}<p class="error-banner" role="alert">{{.FormError}}</p>{{end}}
 
+<form class="filter-bar" method="get" action="/" data-testid="dashboard-controls">
+  <label class="filter-field">Sortierung
+    <select name="sort" onchange="this.form.submit()" data-testid="dashboard-sort">
+      <option value="created" {{if eq .Sort "created"}}selected{{end}}>Neueste zuerst</option>
+      <option value="name" {{if eq .Sort "name"}}selected{{end}}>Name (A–Z)</option>
+      <option value="activity" {{if eq .Sort "activity"}}selected{{end}}>Letzte Aktivität</option>
+    </select>
+  </label>
+  <label class="filter-check"><input type="checkbox" name="archived" value="1" {{if .ShowArchived}}checked{{end}} onchange="this.form.submit()" data-testid="dashboard-show-archived"> archivierte anzeigen</label>
+</form>
+
 <div class="project-grid" data-testid="project-grid">
 {{range .Projects}}
-  <a class="project-card" href="/projects/{{.ID}}" data-testid="project-card-{{.ID}}">
+<div class="project-card-wrap">
+  <a class="project-card {{if .Archived}}card-archived{{end}}" href="/projects/{{.ID}}" data-testid="project-card-{{.ID}}">
     <div class="project-card-head">
       <span class="project-key">{{.Key}}</span>
     </div>
@@ -23,6 +35,12 @@
       <span class="{{if gt .OverdueTasks 0}}overdue{{end}}" data-testid="project-overdue-{{.ID}}">{{.OverdueTasks}} überfällig</span>
     </p>
   </a>
+  <form method="post" action="/projects/{{.ID}}/archive" hx-post="/projects/{{.ID}}/archive" hx-swap="none" class="archive-form">
+    <input type="hidden" name="archived" value="{{if .Archived}}0{{else}}1{{end}}">
+    <button type="submit" class="btn small ghost archive-btn" data-testid="archive-project-{{.ID}}"
+            title="{{if .Archived}}Wiederherstellen{{else}}Archivieren{{end}}">{{if .Archived}}↩{{else}}📦{{end}}</button>
+  </form>
+</div>
 {{else}}
   <p class="muted" data-testid="no-projects">Noch keine Projekte. Lege eines an!</p>
 {{end}}
