@@ -86,12 +86,109 @@ func (s *Service) GetProject(ctx context.Context, ref string) (*Project, error) 
 	return p, nil
 }
 
+// RequiredLanes sind die Pflicht-Lanes des Workflow-Modells:
+// offen -> in bearbeitung -> review -> abgeschlossen.
+var RequiredLanes = []struct {
+	name   string
+	isDone bool
+}{{"Offen", false}, {"In Bearbeitung", false}, {"Review", false}, {"Abgeschlossen", true}}
+
+func isRequiredLane(name string) bool {
+	for _, l := range RequiredLanes {
+		if l.name == name {
+			return true
+		}
+	}
+	return false
+}
+
+// NormalizeLanes stellt pro Projekt sicher, dass die Pflicht-Lanes existieren
+// und in der Reihenfolge offen/in-bearbeitung/review/abgeschlossen stehen;
+// zusätzliche Lanes folgen danach. Idempotent, beim Serverstart aufgerufen.
+func (s *Service) NormalizeLanes(ctx context.Context) error {
+	return s.db.Tx(ctx, func(tx db.TxIface) error {
+		rows, err := tx.QueryContext(ctx, `SELECT id FROM projects ORDER BY id`)
+		if err != nil {
+			return err
+		}
+		var projIDs []int64
+		for rows.Next() {
+			var id int64
+			if err := rows.Scan(&id); err != nil {
+				rows.Close()
+				return err
+			}
+			projIDs = append(projIDs, id)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		for _, pid := range projIDs {
+			lrows, err := tx.QueryContext(ctx,
+				`SELECT id, name, is_done FROM lanes WHERE project_id = ? ORDER BY position, id`, pid)
+			if err != nil {
+				return err
+			}
+			type ln struct {
+				id     int64
+				name   string
+				isDone bool
+			}
+			var lanes []ln
+			byName := map[string]ln{}
+			for lrows.Next() {
+				var l ln
+				var done int
+				if err := lrows.Scan(&l.id, &l.name, &done); err != nil {
+					lrows.Close()
+					return err
+				}
+				l.isDone = done != 0
+				lanes = append(lanes, l)
+				byName[l.name] = l
+			}
+			lrows.Close()
+			for _, req := range RequiredLanes {
+				if _, ok := byName[req.name]; !ok {
+					res, err := tx.ExecContext(ctx,
+						`INSERT INTO lanes (project_id, name, position, is_done) VALUES (?, ?, -1, ?)`,
+						pid, req.name, boolInt(req.isDone))
+					if err != nil {
+						return err
+					}
+					id := mustID(res)
+					lanes = append(lanes, ln{id: id, name: req.name, isDone: req.isDone})
+					byName[req.name] = ln{id: id, name: req.name, isDone: req.isDone}
+				}
+			}
+			ordered := make([]ln, 0, len(lanes))
+			for _, req := range RequiredLanes {
+				if l, ok := byName[req.name]; ok {
+					ordered = append(ordered, l)
+				}
+			}
+			for _, l := range lanes {
+				if !isRequiredLane(l.name) {
+					ordered = append(ordered, l)
+				}
+			}
+			for i, l := range ordered {
+				if _, err := tx.ExecContext(ctx, `UPDATE lanes SET position = ? WHERE id = ?`, i, l.id); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	})
+}
+
 // defaultSeeding data for new projects.
 var (
 	defaultLanes = []struct {
 		name   string
 		isDone bool
-	}{{"Backlog", false}, {"Offen", false}, {"In Bearbeitung", false}, {"Abgeschlossen", true}}
+	}{{"Offen", false}, {"In Bearbeitung", false}, {"Review", false}, {"Abgeschlossen", true}}
 	defaultLabels = []Label{
 		{Name: "task", Color: "#3b82f6"},
 		{Name: "bug", Color: "#ef4444"},
@@ -813,4 +910,23 @@ func (s *Service) SetProjectOwners(ctx context.Context, projectID int64, owners 
 // TasksByOwner returns tasks owned by the given owner (optionally limited to a project).
 func (s *Service) TasksByOwner(ctx context.Context, owner, projectRef string, limit int) ([]Task, error) {
 	return s.SearchTasks(ctx, TaskFilter{Owner: owner, ProjectRef: projectRef, Limit: limit})
+}
+
+// ReportTaskDone marks a task as reported done by the given agent.
+func (s *Service) ReportTaskDone(ctx context.Context, ref, agent string) (*Task, error) {
+	var out *Task
+	err := s.db.Tx(ctx, func(tx db.TxIface) error {
+		t, err := resolveTaskRef(ctx, tx, ref)
+		if err != nil {
+			return err
+		}
+		now := fmtTime(time.Now())
+		if _, err := tx.ExecContext(ctx, `UPDATE tasks SET agent_report = ?, updated_at = ? WHERE id = ?`, agent, now, t.ID); err != nil {
+			return err
+		}
+		touchActivity(ctx, tx, t.ProjectID)
+		out, err = resolveTaskRef(ctx, tx, ref)
+		return err
+	})
+	return out, err
 }

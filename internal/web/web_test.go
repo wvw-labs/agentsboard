@@ -105,7 +105,7 @@ func TestDashboardAndProjectFlow(t *testing.T) {
 	// Board
 	res = do(t, ts, "GET", "/projects/1", nil, nil)
 	body = mustBody(t, res)
-	if res.StatusCode != 200 || !strings.Contains(body, "Backlog") || !strings.Contains(body, "In Bearbeitung") {
+	if res.StatusCode != 200 || !strings.Contains(body, "Offen") || !strings.Contains(body, "In Bearbeitung") || !strings.Contains(body, "Review") {
 		t.Fatalf("board: %d", res.StatusCode)
 	}
 
@@ -226,18 +226,36 @@ func TestSettings(t *testing.T) {
 	if b.Labels[0].Name != "task2" || b.Labels[0].Color != "#123456" {
 		t.Fatalf("label: %+v", b.Labels[0])
 	}
-	// Lane mit Task löschen (ZielLane)
-	task, _ := svc.CreateTask(ctx, "SETTIN", "lane task", "", 0, 0, 0, nil, "")
+	// Zusätzliche Lane anlegen, Pflicht-Löschung blockiert, Extra-Lane löschbar
+	task, _ := svc.CreateTask(ctx, "SETTIN", "Offen", "", 0, 0, 0, nil, "")
 	_ = task
+	_, _ = svc.ConfigureMetadata(ctx, "SETTIN", service.MetaOp{Kind: service.KindLane, Action: service.ActionAdd, Name: "QA"})
+	b, _ = svc.GetBoard(ctx, "SETTIN")
+	var qaID int64
+	for _, l := range b.Lanes {
+		if l.Name == "QA" {
+			qaID = l.ID
+		}
+	}
 	res = do(t, ts, "POST", "/projects/1/settings", url.Values{
 		"section": {"lane"}, "kind": {"lane"}, "action": {"delete"},
 		"id": {itoa(b.Lanes[0].ID)}, "name": {b.Lanes[0].Name}, "position": {itoa(b.Lanes[1].ID)},
+	}, nil)
+	if res.StatusCode != 400 {
+		t.Fatalf("pflicht-lane delete sollte 400 sein: %d", res.StatusCode)
+	}
+	res = do(t, ts, "POST", "/projects/1/settings", url.Values{
+		"section": {"lane"}, "kind": {"lane"}, "action": {"delete"},
+		"id": {itoa(qaID)}, "name": {"QA"}, "position": {itoa(b.Lanes[0].ID)},
 	}, nil)
 	if res.StatusCode != 200 {
 		t.Fatalf("lane delete: %d %s", res.StatusCode, mustBody(t, res))
 	}
 	b, _ = svc.GetBoard(ctx, "SETTIN")
-	if len(b.Lanes) != 4 || b.Tasks[0].LaneID != b.Lanes[0].ID {
+	for _, l := range b.Lanes {
+		t.Logf("lane %d %q done=%v", l.ID, l.Name, l.IsDone)
+	}
+	if len(b.Lanes) != 5 || b.Tasks[0].LaneID != b.Lanes[0].ID {
 		t.Fatalf("nach lane delete: lanes=%d tasks=%+v", len(b.Lanes), b.Tasks)
 	}
 }

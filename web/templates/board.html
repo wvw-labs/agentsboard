@@ -67,6 +67,7 @@
         </div>
         <p class="card-desc">{{.Description}}</p>
         <div class="card-meta">
+          {{if .AgentReport}}<span class="badge" style="background:#16a34a" title="Vom Agent gemeldet">✓ {{.AgentReport}}</span>{{end}}
           {{if .Owner}}<span class="owner" data-testid="task-owner-{{.ID}}">{{.Owner}}</span>{{end}}
           {{if .ModuleID}}<span class="module-tag">{{.ModuleName}}</span>{{end}}
           {{if .DueDate}}<span class="due {{if .Overdue}}overdue{{end}}">{{dateUI .DueDate}}</span>{{end}}

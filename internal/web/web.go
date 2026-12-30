@@ -498,10 +498,18 @@ func (s *Server) settings(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), statusFor(err))
 		return
 	}
+	g, _ := s.svc.GetGlobalSettings(r.Context())
+	po, _ := s.svc.ProjectOwners(r.Context(), b.Project.ID)
+	poMap := map[string]bool{}
+	for _, o := range po {
+		poMap[o] = true
+	}
 	s.render(w, r, "settings.html", map[string]any{
-		"Title":      "Einstellungen – " + b.Project.Name,
-		"Board":      b,
-		"ContentTpl": "content-settings",
+		"Title":           "Einstellungen – " + b.Project.Name,
+		"Board":           b,
+		"ContentTpl":      "content-settings",
+		"GlobalOwners":    g.Owners,
+		"ProjectOwnerMap": poMap,
 	})
 }
 

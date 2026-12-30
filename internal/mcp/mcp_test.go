@@ -317,20 +317,15 @@ func TestToolErrorsAreHelpful(t *testing.T) {
 	if !res.IsError {
 		t.Fatal(" ungültiges datum akzeptiert")
 	}
-	// letzte lane löschen: erst alle anderen löschen (Board每次都 neu laden)
-	for i := 0; i < 3; i++ {
-		board := callOK(t, cs, "get_project_board", map[string]any{"project": p["key"]})
-		lanes := board["lanes"].([]any)
-		callOK(t, cs, "configure_project_metadata", map[string]any{"project": p["key"], "kind": "lane", "action": "delete", "id": num(lanes[0].(map[string]any)["id"])})
-	}
+	// Pflicht-Lanes (Offen/In Bearbeitung/Review/Abgeschlossen) sind nicht löschbar
 	board := callOK(t, cs, "get_project_board", map[string]any{"project": p["key"]})
 	lanes := board["lanes"].([]any)
-	if len(lanes) != 1 {
+	if len(lanes) != 4 {
 		t.Fatalf("lanes = %d", len(lanes))
 	}
 	res = call(t, cs, "configure_project_metadata", map[string]any{"project": p["key"], "kind": "lane", "action": "delete", "id": num(lanes[0].(map[string]any)["id"])})
-	if !res.IsError || !strings.Contains(textOf(res), "letzte") {
-		t.Fatalf("letzte lane: %s", textOf(res))
+	if !res.IsError || !strings.Contains(textOf(res), "Pflicht") {
+		t.Fatalf("pflicht-lane delete: %s", textOf(res))
 	}
 }
 

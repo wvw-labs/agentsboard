@@ -32,7 +32,7 @@ func mustCreate(t *testing.T, s *Service, ctx context.Context, name string) *Pro
 func TestDescriptionLimits(t *testing.T) {
 	s, ctx := newSvc(t)
 	p := mustCreate(t, s, ctx, "Test Projekt")
-	lane := "Backlog"
+	lane := "Offen"
 
 	cases := []struct {
 		name    string
@@ -91,7 +91,7 @@ func TestSeeding(t *testing.T) {
 	if len(b.Lanes) != 4 {
 		t.Fatalf("Lanes = %d", len(b.Lanes))
 	}
-	names := []string{"Backlog", "Offen", "In Bearbeitung", "Abgeschlossen"}
+	names := []string{"Offen", "In Bearbeitung", "Review", "Abgeschlossen"}
 	for i, l := range b.Lanes {
 		if l.Name != names[i] {
 			t.Fatalf("Lane %d = %q", i, l.Name)
@@ -255,36 +255,51 @@ func TestLaneDeleteRules(t *testing.T) {
 	p := mustCreate(t, s, ctx, "LaneDel")
 	board, _ := s.GetBoard(ctx, p.Key)
 
-	// Lane mit Tasks ohne Ziel -> Fehler
-	task, _ := s.CreateTask(ctx, p.Key, "in backlog", "", 0, 0, 0, nil, "")
-	_, err := s.ConfigureMetadata(ctx, p.Key, MetaOp{Kind: KindLane, Action: ActionDelete, ID: board.Lanes[0].ID})
+	// Pflicht-Lane löschbar blockiert
+	_, err := s.ConfigureMetadata(ctx, p.Key, MetaOp{Kind: KindLane, Action: ActionDelete, ID: board.Lanes[0].ID, MoveToID: int(board.Lanes[1].ID)})
+	if err == nil || !strings.Contains(err.Error(), "Pflicht") {
+		t.Fatalf("pflicht-lane delete: %v", err)
+	}
+	// Extra-Lane mit Task: ohne Ziel -> Fehler, mit Ziel -> Tasks wandern hin
+	_, err = s.ConfigureMetadata(ctx, p.Key, MetaOp{Kind: KindLane, Action: ActionAdd, Name: "QA"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b2, _ := s.GetBoard(ctx, p.Key)
+	var qaID int64
+	for _, l := range b2.Lanes {
+		if l.Name == "QA" {
+			qaID = l.ID
+		}
+	}
+	task, _ := s.CreateTask(ctx, p.Key, "Task in QA", "", 0, 0, 0, nil, "QA")
+	_, err = s.ConfigureMetadata(ctx, p.Key, MetaOp{Kind: KindLane, Action: ActionDelete, ID: qaID})
 	if err == nil {
 		t.Fatal("Lane mit Tasks ohne Ziel gelöscht")
 	}
-	// mit Ziel-Lane: Tasks wandern hin
-	target := board.Lanes[1].ID
-	b2, err := s.ConfigureMetadata(ctx, p.Key, MetaOp{Kind: KindLane, Action: ActionDelete, ID: board.Lanes[0].ID, MoveToID: int(target)})
+	target := b2.Lanes[0].ID
+	t.Logf("qaID=%d target=%d lanes vor delete: %+v", qaID, target, b2.Lanes)
+	b3, err := s.ConfigureMetadata(ctx, p.Key, MetaOp{Kind: KindLane, Action: ActionDelete, ID: qaID, MoveToID: int(target)})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(b2.Lanes) != 3 {
-		t.Fatalf("lanes = %d", len(b2.Lanes))
+	for _, l := range b3.Lanes {
+		t.Logf("b3 lane %d %q pos=%d", l.ID, l.Name, l.Position)
 	}
-	if len(b2.Tasks) != 1 || b2.Tasks[0].LaneID != target {
-		t.Fatalf("task nicht migriert: %+v", b2.Tasks)
+	if len(b3.Lanes) != 4 {
+		t.Fatalf("lanes = %d", len(b3.Lanes))
+	}
+	if len(b3.Tasks) != 1 || b3.Tasks[0].LaneID != target {
+		t.Fatalf("task nicht migriert: %+v", b3.Tasks)
 	}
 	_ = task
-	// weitere Lanes löschen, bis eine übrig ist; die letzte ist nicht löschbar
-	b2, err = s.ConfigureMetadata(ctx, p.Key, MetaOp{Kind: KindLane, Action: ActionDelete, ID: b2.Lanes[2].ID})
-	if err != nil {
-		t.Fatal(err)
+	// Pflicht-Lane Review bleibt erhalten
+	_, err = s.ConfigureMetadata(ctx, p.Key, MetaOp{Kind: KindLane, Action: ActionDelete, ID: b3.Lanes[2].ID, MoveToID: int(b3.Lanes[0].ID)})
+	if err == nil || !strings.Contains(err.Error(), "Pflicht") {
+		t.Fatalf("pflicht-review delete: %v", err)
 	}
-	b2, err = s.ConfigureMetadata(ctx, p.Key, MetaOp{Kind: KindLane, Action: ActionDelete, ID: b2.Lanes[0].ID, MoveToID: int(b2.Lanes[1].ID)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(b2.Lanes) != 1 {
-		t.Fatalf("lanes = %d", len(b2.Lanes))
+	if len(b3.Lanes) != 4 {
+		t.Fatalf("lanes = %d", len(b3.Lanes))
 	}
 	if _, err := s.ConfigureMetadata(ctx, p.Key, MetaOp{Kind: KindLane, Action: ActionDelete, ID: b2.Lanes[0].ID}); err == nil {
 		t.Fatal("letzte Lane gelöscht")

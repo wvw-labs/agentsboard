@@ -158,6 +158,9 @@ func metaLane(ctx context.Context, tx db.TxIface, projectID int64, op MetaOp) er
 		if err != nil {
 			return err
 		}
+		if isRequiredLane(l.Name) {
+			return fmt.Errorf("Pflicht-Lane %q kann nicht gelöscht werden", l.Name)
+		}
 		n, err := metaEntityCount(ctx, tx, "lanes", projectID)
 		if err != nil {
 			return err

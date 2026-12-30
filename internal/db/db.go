@@ -157,6 +157,7 @@ var migrations = []string{
 		owner TEXT NOT NULL,
 		PRIMARY KEY (project_id, owner)
 	);`,
+	`ALTER TABLE tasks ADD COLUMN agent_report TEXT NOT NULL DEFAULT '';`,
 }
 
 func (d *DB) migrate(ctx context.Context) error {

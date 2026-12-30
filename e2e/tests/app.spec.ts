@@ -24,7 +24,7 @@ test('Projekt anlegen und Defaults sehen', async ({ cleanPage: page }) => {
   await expect(page.getByTestId('board')).toBeVisible();
 
   // Lanes-Defaults
-  for (const name of ['Backlog', 'Offen', 'In Bearbeitung', 'Abgeschlossen']) {
+  for (const name of ['Offen', 'In Bearbeitung', 'Review', 'Abgeschlossen']) {
     await expect(page.locator('.lane', { has: page.getByRole('heading', { name: new RegExp('^' + name) }) }).first()).toBeVisible();
   }
   // Einstellungen zeigen alle Defaults
@@ -222,7 +222,7 @@ test('Einstellungen: alles bearbeiten', async ({ cleanPage: page }) => {
   await expect(page.getByRole('heading', { name: /Settings E2E Umbenannt/ })).toBeVisible();
 
   // Lane hinzufügen
-  await page.getByTestId('lane-new-name').fill('Review');
+  await page.getByTestId('lane-new-name').fill('QA');
   await page.getByTestId('lane-add').click();
   await expect(page.locator('[data-testid="settings-lanes"] li')).toHaveCount(5);
 
@@ -249,7 +249,7 @@ test('Einstellungen: alles bearbeiten', async ({ cleanPage: page }) => {
       const names = await page
         .locator('[data-testid="settings-lanes"] li input[name="name"]:not([type="hidden"])')
         .evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value));
-      return names[3] === 'Review'; // Review von Index 4 per ↑ auf Index 3 gerutscht
+      return names[3] === 'QA'; // QA von Index 4 per ↑ auf Index 3 gerutscht
     } catch {
       return false;
     }
@@ -276,21 +276,34 @@ test('Einstellungen: alles bearbeiten', async ({ cleanPage: page }) => {
 
 test('Lane mit Tasks löschen', async ({ cleanPage: page }) => {
   await createProject(page, 'Lane Löschen');
+  const pid = projectIdFromUrl(page);
 
-  // Task in Backlog
-  await page.locator('[data-testid^="lane-add-"]').first().click();
-  await page.getByTestId('task-description').fill('Wohin mit dem Task?');
-  await page.getByTestId('task-save').click();
-  await expect(page.locator('.card', { hasText: 'Wohin mit dem Task?' })).toBeVisible();
+  // QA-Lane + Task deterministisch via MCP
+  const mi = await fetch('http://127.0.0.1:8123/mcp', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 0, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'e2e-lane', version: '1' } } }),
+  });
+  const msid = mi.headers.get('mcp-session-id');
+  const mh = { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', ...(msid ? { 'mcp-session-id': msid } : {}) };
+  await fetch('http://127.0.0.1:8123/mcp', { method: 'POST', headers: mh, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'configure_project_metadata', arguments: { project: pid, kind: 'lane', action: 'add', name: 'QA' } } }) });
+  await fetch('http://127.0.0.1:8123/mcp', { method: 'POST', headers: mh, body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'create_task', arguments: { project: pid, description: 'Wohin mit dem Task?', lane: 'QA' } } }) });
 
-  await page.getByTestId('open-settings').click();
-  // Erste Lane (Backlog) löschen, Ziel = zweite Lane (Offen)
-  const deleteBtn = page.locator('[data-testid^="lane-delete-"]').first();
-  await deleteBtn.click();
-  // zurück zum Board
+  // UI: QA-Lane löschen, Ziel = Offen (Retry, falls ein Klick einen Reload verschluckt)
+  for (let i = 0; i < 3; i++) {
+    await page.goto(`/projects/${pid}/settings`);
+    const rows = page.locator('[data-testid="settings-lanes"] li:has(input[name="name"][value="QA"])');
+    if (await rows.count() === 0) break;
+    const qaId = (await rows.first().getAttribute('data-testid')).split('-')[2];
+    await rows.first().locator('select[name="position"]').selectOption({ label: 'Offen' });
+    await page.getByTestId(`lane-delete-${qaId}`).click();
+    await page.waitForLoadState('load');
+  }
   await page.getByTestId('back-to-board').click();
-  await expect(page.locator('.lane', { hasText: 'Wohin mit dem Task?' })).toBeVisible();
-  await expect(page.locator('.lane', { hasText: 'Backlog' })).toHaveCount(0);
+
+  // Task ist jetzt in Offen, QA-Lane weg
+  await expect(page.locator('.lane', { hasText: 'Offen' }).locator('.card', { hasText: 'Wohin mit dem Task?' })).toBeVisible();
+  await expect(page.locator('.lane', { hasText: 'QA' })).toHaveCount(0);
 });
 
 test('Dashboard-Zahlen', async ({ cleanPage: page }) => {

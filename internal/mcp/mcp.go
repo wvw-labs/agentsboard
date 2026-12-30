@@ -35,6 +35,10 @@ func NewServer(svc *service.Service) *sdk.Server {
 	sdk.AddTool(s, &sdk.Tool{Name: "update_task", Description: "Aktualisiert einen Task (ID oder KEY-n). Weggelassene Felder bleiben unverändert. Leerer String leert owner/label/module/priority explizit; clear_due_date=true entfernt das Fälligkeitsdatum."}, reg.updateTask)
 	sdk.AddTool(s, &sdk.Tool{Name: "move_task", Description: "Verschiebt einen Task in eine andere Lane (lane: Name oder ID) und optional an Position (0-basiert, Task rutscht dort ein)."}, reg.moveTask)
 	sdk.AddTool(s, &sdk.Tool{Name: "delete_task", Description: "Löscht einen Task (ID oder KEY-n). Die Task-Nummer wird nicht wiederverwendet."}, reg.deleteTask)
+	sdk.AddTool(s, &sdk.Tool{Name: "archive_project", Description: "Archiviert oder stellt ein Projekt wieder her (Superadmin)."}, reg.archiveProject)
+	sdk.AddTool(s, &sdk.Tool{Name: "agent_get_tasks", Description: "AGENT: Liefert die Aufträge eines Owners. agent ist Pflicht. project/lane/limit optional."}, reg.agentGetTasks)
+	sdk.AddTool(s, &sdk.Tool{Name: "agent_get_task", Description: "AGENT: Liefert einen Task (per ID oder KEY-n). agent ist Pflicht."}, reg.agentGetTask)
+	sdk.AddTool(s, &sdk.Tool{Name: "agent_report_done", Description: "AGENT: Meldet, dass ein Task bearbeitet wurde (setzt agent_report). Das Verschieben der Lane obliegt dem Superadmin. agent ist Pflicht."}, reg.agentReportDone)
 	sdk.AddTool(s, &sdk.Tool{Name: "set_agent", Description: "Legt fest, als welcher Owner (Agent) der MCP-Client unterwegs ist. Bei stdio gilt das für die Verbindung, bei HTTP prozessweit; alternativ kann agent auch pro Tool-Aufruf mitgegeben werden."}, reg.setAgent)
 	sdk.AddTool(s, &sdk.Tool{Name: "get_tasks", Description: "Liefert Tasks eines Owners (Agent). agent optional (sonst der aktuell gesetzte Agent), project optional (Key), limit optional."}, reg.getTasks)
 	sdk.AddTool(s, &sdk.Tool{Name: "get_global_settings", Description: "Liefert die globalen Einstellungen: Owner-Liste und Defaults (Lanes/Labels/Module/Prioritäten) für neue Projekte."}, reg.getGlobalSettings)
@@ -496,4 +500,79 @@ func (r *registry) getTasks(ctx context.Context, _ *sdk.CallToolRequest, in getT
 		return nil, nil, err
 	}
 	return nil, tasks, nil
+}
+
+type agentGetTasksIn struct {
+	Agent   string `json:"agent" jsonschema:"Owner-Name, Pflicht"`
+	Project string `json:"project,omitempty" jsonschema:"Projekt-Key"`
+	Lane    string `json:"lane,omitempty" jsonschema:"Lane-Name"`
+	Limit   int    `json:"limit,omitempty"`
+}
+
+func (r *registry) agentGetTasks(ctx context.Context, _ *sdk.CallToolRequest, in agentGetTasksIn) (*sdk.CallToolResult, any, error) {
+	if in.Agent == "" {
+		return nil, nil, fmt.Errorf("agent ist Pflicht")
+	}
+	tasks, err := r.svc.TasksByOwner(ctx, in.Agent, in.Project, in.Limit)
+	if err != nil {
+		return nil, nil, err
+	}
+	if in.Lane != "" {
+		var out []service.Task
+		for _, t := range tasks {
+			if t.LaneName == in.Lane {
+				out = append(out, t)
+			}
+		}
+		tasks = out
+	}
+	return nil, tasks, nil
+}
+
+type agentGetTaskIn struct {
+	Agent string `json:"agent" jsonschema:"Owner-Name, Pflicht"`
+	Task  string `json:"task" jsonschema:"Task-ID oder KEY-n"`
+}
+
+func (r *registry) agentGetTask(ctx context.Context, _ *sdk.CallToolRequest, in agentGetTaskIn) (*sdk.CallToolResult, any, error) {
+	if in.Agent == "" {
+		return nil, nil, fmt.Errorf("agent ist Pflicht")
+	}
+	t, err := r.svc.GetTask(ctx, in.Task)
+	if err != nil {
+		return nil, nil, err
+	}
+	return nil, t, nil
+}
+
+type agentReportDoneIn struct {
+	Agent string `json:"agent" jsonschema:"Owner-Name, Pflicht"`
+	Task  string `json:"task" jsonschema:"Task-ID oder KEY-n"`
+}
+
+func (r *registry) agentReportDone(ctx context.Context, _ *sdk.CallToolRequest, in agentReportDoneIn) (*sdk.CallToolResult, any, error) {
+	if in.Agent == "" {
+		return nil, nil, fmt.Errorf("agent ist Pflicht")
+	}
+	t, err := r.svc.ReportTaskDone(ctx, in.Task, in.Agent)
+	if err != nil {
+		return nil, nil, err
+	}
+	return nil, t, nil
+}
+
+type archiveProjectIn struct {
+	Project  string `json:"project" jsonschema:"Projekt-Key oder ID"`
+	Archived *bool  `json:"archived,omitempty" jsonschema:"true = archivieren, false = wiederherstellen; default true"`
+}
+
+func (r *registry) archiveProject(ctx context.Context, _ *sdk.CallToolRequest, in archiveProjectIn) (*sdk.CallToolResult, any, error) {
+	arch := true
+	if in.Archived != nil {
+		arch = *in.Archived
+	}
+	if err := r.svc.ArchiveProject(ctx, in.Project, arch); err != nil {
+		return nil, nil, err
+	}
+	return nil, map[string]any{"project": in.Project, "archived": arch}, nil
 }

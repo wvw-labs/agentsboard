@@ -50,6 +50,10 @@ func main() {
 	}
 	defer d.Close()
 	svc := service.New(d)
+	if err := svc.NormalizeLanes(ctx); err != nil {
+		log.Error("lanes normalisieren fehlgeschlagen", "err", err)
+		os.Exit(1)
+	}
 
 	if *mcpMode {
 		server := appmcp.NewServer(svc)
