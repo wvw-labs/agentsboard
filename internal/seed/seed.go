@@ -51,7 +51,7 @@ func Run(ctx context.Context, svc *service.Service) error {
 				}
 				due = &d
 			}
-			_, err := svc.CreateTask(ctx, proj, t.desc, t.owner, labelID[t.label], 0, prioID[t.prio], due, t.lane)
+			_, err := svc.CreateTask(ctx, proj, t.desc, "", t.owner, labelID[t.label], 0, prioID[t.prio], due, t.lane)
 			if err != nil {
 				return err
 			}

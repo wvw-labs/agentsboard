@@ -210,3 +210,59 @@ a.project-card:hover { border-color: var(--accent); }
 .owner-chip { background: var(--lane-bg); border: 1px solid var(--border); border-radius: 8px; padding: .1rem .5rem; font-size: .85rem; }
 
 .card-archived { opacity: .55; }
+
+/* Icons in Buttons */
+.btn-icon { font-size: .85em; line-height: 1; }
+
+/* Agent-Report-Badge (Unterschied zum Owner-Chip: Outline, ✓-Präfix) */
+.agent-report-badge {
+  border: 1px dashed #16a34a; color: #16a34a; background: transparent;
+  border-radius: 8px; padding: 0 .4rem; font-size: .72rem;
+}
+:root[data-theme="dark"] .agent-report-badge { color: #4ade80; border-color: #4ade80; }
+.agent-report-info {
+  border: 1px dashed #16a34a; color: #16a34a; background: transparent;
+  border-radius: 8px; padding: .35rem .6rem; font-size: .8rem; margin: .4rem 0 0;
+}
+:root[data-theme="dark"] .agent-report-info { color: #4ade80; border-color: #4ade80; }
+.result-indicator { font-size: .8rem; }
+
+/* Projekt-Card: Zahnrad oben rechts */
+.project-card-wrap { position: relative; }
+.card-gear {
+  position: absolute; top: .55rem; right: .55rem;
+  font-size: .95rem; text-decoration: none; line-height: 1;
+  padding: .25rem; border-radius: 8px; opacity: .55;
+}
+.card-gear:hover { opacity: 1; background: var(--lane-bg); }
+
+/* Settings: Aktions-Buttons vereinheitlicht rechts */
+.row-actions { display: inline-flex; gap: .4rem; margin-left: auto; }
+.form-actions { display: flex; justify-content: flex-end; gap: .5rem; margin-top: .8rem; align-items: center; }
+.meta-row .row-actions { margin-left: auto; }
+
+/* Board: mindestens 5 Lanes nebeneinander, mehr => horizontaler Scroll */
+@media (min-width: 481px) {
+  .board { gap: .6rem; }
+  .lane { min-width: 170px; max-width: none; flex: 1 0 170px; }
+}
+@media (min-width: 1000px) {
+  .lane { flex-basis: calc((100% - 4 * .6rem) / 5); }
+}
+
+/* Card: Bleistift-Button oben rechts (wie Zahnrad auf Projekt-Cards) */
+.card { position: relative; }
+.card-edit {
+  position: absolute; top: .35rem; right: .35rem;
+  background: transparent; border: none; cursor: pointer;
+  font-size: .9rem; line-height: 1; padding: .2rem; border-radius: 6px; opacity: .55;
+}
+.card-edit:hover { opacity: 1; background: var(--lane-bg); }
+
+/* Lane-Zeile in Settings: ein Formular, Buttons rechts */
+.lane-form input[type=text] { flex: 1; min-width: 110px; max-width: none; }
+.lane-lock { font-size: .8rem; }
+.lane-form select { max-width: 130px; }
+
+/* Settings-Formulare: Name + Beschreibung gleich breit, Textarea grösser */
+.settings-section > form > input[type=text], .settings-section > form > textarea { width: 100%; max-width: none; }

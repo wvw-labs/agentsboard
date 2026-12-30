@@ -3,51 +3,57 @@
   <form method="post"
         {{if .FormData.TaskID}}hx-post="/projects/{{.FormData.ProjectID}}/tasks/{{.FormData.TaskID}}"{{else}}hx-post="/projects/{{.FormData.ProjectID}}/tasks"{{end}}
         hx-target="#modal-slot" hx-swap="outerHTML">
-    <h2 id="task-dialog-title" data-testid="task-dialog-title">{{if .FormData.TaskID}}Task bearbeiten{{else}}Neuer Task{{end}}</h2>
+    <h2 id="task-dialog-title" data-testid="task-dialog-title">{{if .FormData.TaskID}}{{i18n .Lang "modal.edit"}}{{else}}{{i18n .Lang "modal.new"}}{{end}}</h2>
     {{if .FormErr}}<p class="error-banner" role="alert" data-testid="task-form-error">{{.FormErr}}</p>{{end}}
-    <input type="hidden" name="lane_id" value="{{.FormData.LaneID}}">
-    <label for="task-description">Beschreibung</label>
+    {{if .FormData.AgentReport}}<p class="agent-report-info" data-testid="task-agent-report-info">✓ {{i18n .Lang "modal.agentReport"}}: <strong>{{.FormData.AgentReport}}</strong></p>{{end}}
+    <label for="task-description">{{i18n .Lang "modal.description"}}</label>
     <textarea id="task-description" name="description" required rows="3"
               data-testid="task-description">{{.FormData.Description}}</textarea>
-    <p class="char-count"><span id="char-count" data-testid="char-count">0</span>/255 Zeichen</p>
-    <label for="task-owner">Owner</label>
+    <p class="char-count"><span id="char-count" data-testid="char-count">0</span>/255 {{i18n .Lang "modal.chars"}}</p>
+    <label for="task-result">{{i18n .Lang "modal.result"}}</label>
+    <textarea id="task-result" name="result" rows="3" data-testid="task-result">{{.FormData.Result}}</textarea>
+    <label for="task-owner">{{i18n .Lang "modal.owner"}}</label>
     <select id="task-owner" name="owner" data-testid="task-owner">
       <option value="">–</option>
       {{range .Owners}}<option value="{{.}}" {{if eq . $.FormData.Owner}}selected{{end}}>{{.}}</option>{{end}}
     </select>
+    <label for="task-lane">{{i18n .Lang "modal.lane"}}</label>
+    <select id="task-lane" name="lane_id" data-testid="task-lane">
+      {{range .Board.Lanes}}<option value="{{.ID}}" {{if eq .ID $.FormData.LaneID}}selected{{end}}>{{.Name}}{{if .IsFixed}} 🔒{{end}}</option>{{end}}
+    </select>
     <div class="form-row">
       <div>
-        <label for="task-label">Label</label>
+        <label for="task-label">{{i18n .Lang "modal.label"}}</label>
         <select id="task-label" name="label_id" data-testid="task-label">
           <option value="0">–</option>
           {{range .Board.Labels}}<option value="{{.ID}}" {{if eq .ID $.FormData.LabelID}}selected{{end}}>{{.Name}}</option>{{end}}
         </select>
       </div>
       <div>
-        <label for="task-module">Modul</label>
+        <label for="task-module">{{i18n .Lang "modal.module"}}</label>
         <select id="task-module" name="module_id" data-testid="task-module">
           <option value="0">–</option>
           {{range .Board.Modules}}<option value="{{.ID}}" {{if eq .ID $.FormData.ModuleID}}selected{{end}}>{{.Name}}</option>{{end}}
         </select>
       </div>
       <div>
-        <label for="task-priority">Priorität</label>
+        <label for="task-priority">{{i18n .Lang "modal.priority"}}</label>
         <select id="task-priority" name="priority_id" data-testid="task-priority">
           <option value="0">–</option>
           {{range .Board.Priorities}}<option value="{{.ID}}" {{if eq .ID $.FormData.PriorityID}}selected{{end}}>{{.Name}}</option>{{end}}
         </select>
       </div>
     </div>
-    <label for="task-due">Fällig am</label>
+    <label for="task-due">{{i18n .Lang "modal.due"}}</label>
     <input id="task-due" name="due_date" type="date" value="{{.FormData.DueDate}}" data-testid="task-due">
     <div class="dialog-actions">
-      .{{if .FormData.TaskID}}
+      {{if .FormData.TaskID}}
       <button type="button" class="btn danger" data-testid="task-delete"
               hx-post="/projects/{{.FormData.ProjectID}}/tasks/{{.FormData.TaskID}}/delete"
-              hx-confirm="Task wirklich löschen?">Löschen</button>
+              hx-confirm="{{i18n .Lang "modal.deleteConfirm"}}"><span class="btn-icon" aria-hidden="true">🗑️</span> {{i18n .Lang "modal.delete"}}</button>
       {{end}}
-      <button type="button" class="btn ghost" onclick="closeTaskDialog()">Abbrechen</button>
-      <button type="submit" class="btn primary" data-testid="task-save">Speichern</button>
+      <button type="button" class="btn ghost" onclick="closeTaskDialog()"><span class="btn-icon" aria-hidden="true">✕</span> {{i18n .Lang "modal.cancel"}}</button>
+      <button type="submit" class="btn primary" data-testid="task-save"><span class="btn-icon" aria-hidden="true">💾</span> {{i18n .Lang "modal.save"}}</button>
     </div>
   </form>
 </dialog>

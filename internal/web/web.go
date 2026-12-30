@@ -11,19 +11,24 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
+	"agentsboard/internal/i18n"
 	"agentsboard/internal/service"
 	rootweb "agentsboard/web"
 )
 
 // Server bundles the HTTP handlers.
 type Server struct {
-	svc  *service.Service
-	mux  *http.ServeMux
-	cop  http.CrossOriginProtection
-	log  *slog.Logger
-	mcpH http.Handler
+	svc     *service.Service
+	mux     *http.ServeMux
+	cop     http.CrossOriginProtection
+	log     *slog.Logger
+	mcpH    http.Handler
+
+	mu      sync.Mutex
+	clients map[chan struct{}]struct{} // SSE-Verbindungen für Live-Updates
 }
 
 // New builds the web server. mcpHandler serves /mcp (may be nil).
@@ -48,6 +53,8 @@ func New(svc *service.Service, log *slog.Logger, mcpHandler http.Handler) *Serve
 	mux.HandleFunc("POST /projects/{id}/settings", s.updateSettings)
 	mux.HandleFunc("GET /settings", s.globalSettings)
 	mux.HandleFunc("POST /settings", s.updateGlobalSettings)
+	mux.HandleFunc("GET /events", s.events)
+	s.clients = map[chan struct{}]struct{}{}
 	if mcpHandler != nil {
 		mux.Handle("/mcp", s.originCheck(mcpHandler))
 	}
@@ -110,14 +117,19 @@ func (s *Server) originCheck(next http.Handler) http.Handler {
 
 func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, data any) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	var buf bytes.Buffer
-	if err := rootweb.Tmpl.ExecuteTemplate(&buf, name, data); err != nil {
-		s.log.Error("render", "tpl", name, "err", err)
-		return
-	}
 	dataMap, ok := data.(map[string]any)
 	if !ok {
 		s.log.Error("render: data muss map[string]any sein", "tpl", name)
+		return
+	}
+	if g, err := s.svc.GetGlobalSettings(r.Context()); err == nil {
+		dataMap["Lang"] = i18n.Normalize(g.Language)
+	} else {
+		dataMap["Lang"] = "de"
+	}
+	var buf bytes.Buffer
+	if err := rootweb.Tmpl.ExecuteTemplate(&buf, name, dataMap); err != nil {
+		s.log.Error("render", "tpl", name, "err", err)
 		return
 	}
 	dataMap["Body"] = template.HTML(buf.String())
@@ -315,12 +327,12 @@ func (s *Server) createTask(w http.ResponseWriter, r *http.Request) {
 	moduleID := parseInt64(form("module_id"))
 	priorityID := parseInt64(form("priority_id"))
 	laneID := parseInt64(form("lane_id"))
-	task, err := s.svc.CreateTask(r.Context(), pid, form("description"), form("owner"), labelID, moduleID, priorityID, due, fmt.Sprintf("%d", laneID))
+	task, err := s.svc.CreateTask(r.Context(), pid, form("description"), form("result"), form("owner"), labelID, moduleID, priorityID, due, fmt.Sprintf("%d", laneID))
 	if err != nil {
 		b, _ := s.svc.GetBoard(r.Context(), pid)
 		s.renderModal(w, r, b, taskFormData{
 			ProjectID: b.Project.ID, LaneID: laneID, TaskID: 0,
-			Description: form("description"), Owner: form("owner"),
+			Description: form("description"), Result: form("result"), Owner: form("owner"),
 			LabelID: labelID, ModuleID: moduleID, PriorityID: priorityID, DueDate: form("due_date"),
 		}, err)
 		return
@@ -334,7 +346,9 @@ type taskFormData struct {
 	LaneID      int64
 	TaskID      int64
 	Description string
+	Result      string
 	Owner       string
+	AgentReport string
 	LabelID     int64
 	ModuleID    int64
 	PriorityID  int64
@@ -369,8 +383,9 @@ func (s *Server) editTask(w http.ResponseWriter, r *http.Request) {
 	}
 	fd := taskFormData{
 		ProjectID: b.Project.ID, LaneID: t.LaneID, TaskID: t.ID,
-		Description: t.Description, Owner: t.Owner,
-		DueDate: dateStr(t.DueDate),
+		Description: t.Description, Result: t.Result, Owner: t.Owner,
+		AgentReport: t.AgentReport,
+		DueDate:     dateStr(t.DueDate),
 	}
 	if t.LabelID != nil {
 		fd.LabelID = *t.LabelID
@@ -399,6 +414,9 @@ func (s *Server) updateTask(w http.ResponseWriter, r *http.Request) {
 	if d := strings.TrimSpace(form("description")); true {
 		u.Description = &d
 	}
+	if res := strings.TrimSpace(form("result")); true {
+		u.Result = &res
+	}
 	owner := strings.TrimSpace(form("owner"))
 	u.Owner = &owner
 	u.LabelID = ptr(parseInt64(form("label_id")))
@@ -421,7 +439,7 @@ func (s *Server) updateTask(w http.ResponseWriter, r *http.Request) {
 		taskID := parseInt64(ref)
 		s.renderModal(w, r, b, taskFormData{
 			ProjectID: b.Project.ID, LaneID: laneID, TaskID: taskID,
-			Description: form("description"), Owner: form("owner"),
+			Description: form("description"), Result: form("result"), Owner: form("owner"),
 			LabelID: parseInt64(form("label_id")), ModuleID: parseInt64(form("module_id")),
 			PriorityID: parseInt64(form("priority_id")), DueDate: form("due_date"),
 		}, err)
@@ -478,11 +496,16 @@ func (s *Server) renderModal(w http.ResponseWriter, r *http.Request, b *service.
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	owners, _ := s.svc.ProjectOwners(r.Context(), b.Project.ID)
+	lang := "de"
+	if g, err := s.svc.GetGlobalSettings(r.Context()); err == nil {
+		lang = i18n.Normalize(g.Language)
+	}
 	data := map[string]any{
 		"Board":    b,
 		"FormData": fd,
 		"FormErr":  errMsg,
 		"Owners":   owners,
+		"Lang":     lang,
 	}
 	if err := rootweb.Tmpl.ExecuteTemplate(w, "task_modal.html", data); err != nil {
 		s.log.Error("render modal", "err", err)
@@ -520,6 +543,11 @@ func (s *Server) updateSettings(w http.ResponseWriter, r *http.Request) {
 	switch section {
 	case "project":
 		if _, err := s.svc.UpdateProject(r.Context(), pid, form("name"), form("description"), true, true); err != nil {
+			http.Error(w, err.Error(), statusFor(err))
+			return
+		}
+	case "owners":
+		if err := s.svc.SetProjectOwners(r.Context(), parseInt64(pid), r.Form["owner"]); err != nil {
 			http.Error(w, err.Error(), statusFor(err))
 			return
 		}
@@ -564,13 +592,21 @@ func metaOpFromForm(form func(string) string) (service.MetaOp, error) {
 	default:
 		return service.MetaOp{}, fmt.Errorf("Unbekannte Aktion %q", action)
 	}
+	// Lane-Löschung liefert das Ziel-Lane-ID im Feld "target", Reorder die
+	// Zielposition in "position".
+	moveTo := form("position")
+	if action == service.ActionDelete {
+		if t := form("target"); t != "" {
+			moveTo = t
+		}
+	}
 	op := service.MetaOp{
 		Kind:     kind,
 		Action:   action,
 		ID:       parseInt64(form("id")),
 		Name:     form("name"),
 		Color:    form("color"),
-		MoveToID: int(parseInt64(form("position"))),
+		MoveToID: int(parseInt64(moveTo)),
 	}
 	if form("is_done") == "1" {
 		v := true
@@ -597,6 +633,51 @@ func (s *Server) globalSettings(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// Notify fires the change callback for every connected SSE client.
+func (s *Server) Notify() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for ch := range s.clients {
+		select {
+		case ch <- struct{}{}:
+		default: // Client hinkt hinterher → überspringen
+		}
+	}
+}
+
+// events is the SSE endpoint: every mutation (web or MCP) pushes a
+// "data: refresh" event so clients update their board immediately.
+func (s *Server) events(w http.ResponseWriter, r *http.Request) {
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		http.Error(w, "Streaming nicht unterstützt", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Connection", "keep-alive")
+	ch := make(chan struct{}, 1)
+	s.mu.Lock()
+	s.clients[ch] = struct{}{}
+	s.mu.Unlock()
+	defer func() {
+		s.mu.Lock()
+		delete(s.clients, ch)
+		s.mu.Unlock()
+	}()
+	fmt.Fprint(w, ": connected\n\n")
+	flusher.Flush()
+	for {
+		select {
+		case <-ch:
+			fmt.Fprint(w, "data: refresh\n\n")
+			flusher.Flush()
+		case <-r.Context().Done():
+			return
+		}
+	}
+}
+
 func (s *Server) updateGlobalSettings(w http.ResponseWriter, r *http.Request) {
 	form := r.FormValue
 	g, err := s.svc.GetGlobalSettings(r.Context())
@@ -606,7 +687,7 @@ func (s *Server) updateGlobalSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	section := form("section")
 	switch section {
-	case "owners", "lanes", "labels", "modules", "priorities":
+	case "owners", "lanes", "labels", "modules", "priorities", "language":
 	default:
 		http.Error(w, "Unbekannter Bereich", http.StatusBadRequest)
 		return

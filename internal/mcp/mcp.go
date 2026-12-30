@@ -42,7 +42,7 @@ func NewServer(svc *service.Service) *sdk.Server {
 	sdk.AddTool(s, &sdk.Tool{Name: "set_agent", Description: "Legt fest, als welcher Owner (Agent) der MCP-Client unterwegs ist. Bei stdio gilt das für die Verbindung, bei HTTP prozessweit; alternativ kann agent auch pro Tool-Aufruf mitgegeben werden."}, reg.setAgent)
 	sdk.AddTool(s, &sdk.Tool{Name: "get_tasks", Description: "Liefert Tasks eines Owners (Agent). agent optional (sonst der aktuell gesetzte Agent), project optional (Key), limit optional."}, reg.getTasks)
 	sdk.AddTool(s, &sdk.Tool{Name: "get_global_settings", Description: "Liefert die globalen Einstellungen: Owner-Liste und Defaults (Lanes/Labels/Module/Prioritäten) für neue Projekte."}, reg.getGlobalSettings)
-	sdk.AddTool(s, &sdk.Tool{Name: "update_global_settings", Description: "Ändert die globalen Einstellungen. section: owners|lanes|labels|modules|priorities; action: add|delete; Felder: name, color (labels/priorities), is_done (lanes). Gibt die aktualisierten Einstellungen zurück."}, reg.updateGlobalSettings)
+	sdk.AddTool(s, &sdk.Tool{Name: "update_global_settings", Description: "Ändert die globalen Einstellungen. section: owners|lanes|labels|modules|priorities|language; action: add|delete; Felder: name, color (labels/priorities), is_done (lanes); language: name=de|en. Gibt die aktualisierten Einstellungen zurück."}, reg.updateGlobalSettings)
 	sdk.AddTool(s, &sdk.Tool{Name: "search_tasks", Description: "Suche Tasks über alle Projekte (oder eins per project) nach owner, priority (Name), status (open, done oder Lane-Name), due_before/due_after (YYYY-MM-DD oder RFC3339), overdue (bool), text (Teilsuche in Beschreibung) und limit."}, reg.searchTasks)
 	return s
 }
@@ -176,6 +176,7 @@ func parseAction(s string) (service.MetaAction, error) {
 type createTaskIn struct {
 	Project     string `json:"project" jsonschema:"Projekt-ID oder Key"`
 	Description string `json:"description" jsonschema:"Task-Beschreibung, 1–255 Zeichen"`
+	Result      string `json:"result,omitempty" jsonschema:"Resultat/Ergebnis als Freitext"`
 	Lane        string `json:"lane,omitempty" jsonschema:"Lane-Name oder -ID (leer = erste Lane)"`
 	Owner       string `json:"owner,omitempty" jsonschema:"Verantwortliche(r)"`
 	Label       string `json:"label,omitempty" jsonschema:"Label-Name im Projekt (leer = kein Label)"`
@@ -211,7 +212,7 @@ func (r *registry) createTask(ctx context.Context, _ *sdk.CallToolRequest, in cr
 		owner = r.curAgent
 		r.agent.Unlock()
 	}
-	task, err := r.svc.CreateTask(ctx, p.Key, in.Description, owner, labelID, moduleID, priorityID, due, in.Lane)
+	task, err := r.svc.CreateTask(ctx, p.Key, in.Description, in.Result, owner, labelID, moduleID, priorityID, due, in.Lane)
 	if err != nil {
 		return nil, nil, fmt.Errorf("Task anlegen: %w", err)
 	}
@@ -233,6 +234,7 @@ func (r *registry) getTask(ctx context.Context, _ *sdk.CallToolRequest, in taskR
 type updateTaskIn struct {
 	Task         string  `json:"task" jsonschema:"Task-ID oder KEY-n"`
 	Description  *string `json:"description,omitempty" jsonschema:"neue Beschreibung (1–255 Zeichen)"`
+	Result       *string `json:"result,omitempty" jsonschema:"neues Resultat; leerer String leert"`
 	Owner        *string `json:"owner,omitempty" jsonschema:"neuer Owner; leerer String leert"`
 	Label        *string `json:"label,omitempty" jsonschema:"Label-Name; leerer String leert"`
 	Module       *string `json:"module,omitempty" jsonschema:"Modul-Name; leerer String leert"`
@@ -250,6 +252,9 @@ func (r *registry) updateTask(ctx context.Context, _ *sdk.CallToolRequest, in up
 	u := service.TaskUpdate{}
 	if in.Description != nil {
 		u.Description = in.Description
+	}
+	if in.Result != nil {
+		u.Result = in.Result
 	}
 	if in.Owner != nil {
 		u.Owner = in.Owner
@@ -448,7 +453,7 @@ func (r *registry) getGlobalSettings(ctx context.Context, _ *sdk.CallToolRequest
 }
 
 type updateGlobalIn struct {
-	Section string `json:"section" jsonschema:"owners|lanes|labels|modules|priorities"`
+	Section string `json:"section" jsonschema:"owners|lanes|labels|modules|priorities|language"`
 	Action  string `json:"action" jsonschema:"add|delete"`
 	Name    string `json:"name,omitempty" jsonschema:"Name des Eintrags"`
 	Color   string `json:"color,omitempty" jsonschema:"Farbe für labels/priorities"`

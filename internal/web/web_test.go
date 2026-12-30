@@ -1,6 +1,7 @@
 package web
 
 import (
+	"bufio"
 	"context"
 	"log/slog"
 	"net/http"
@@ -29,7 +30,9 @@ func newTestServer(t *testing.T) (*httptest.Server, *service.Service) {
 	mcpH := sdk.NewStreamableHTTPHandler(func(*http.Request) *sdk.Server {
 		return appmcp.NewServer(svc)
 	}, nil)
-	ts := httptest.NewServer(New(svc, log, mcpH).Handler())
+	wsrv := New(svc, log, mcpH)
+	svc.SetChangeNotifier(wsrv.Notify)
+	ts := httptest.NewServer(wsrv.Handler())
 	t.Cleanup(ts.Close)
 	return ts, svc
 }
@@ -168,8 +171,8 @@ func TestMoveEndpoint(t *testing.T) {
 	ctx := context.Background()
 	p, _ := svc.CreateProject(ctx, "Move Web", "")
 	board, _ := svc.GetBoard(ctx, p.Key)
-	t1, _ := svc.CreateTask(ctx, p.Key, "eins", "", 0, 0, 0, nil, "")
-	t2, _ := svc.CreateTask(ctx, p.Key, "zwei", "", 0, 0, 0, nil, "")
+	t1, _ := svc.CreateTask(ctx, p.Key, "eins", "", "", 0, 0, 0, nil, "")
+	t2, _ := svc.CreateTask(ctx, p.Key, "zwei", "", "", 0, 0, 0, nil, "")
 
 	body := `{"task_id":` + itoa(t2.ID) + `,"lane_id":` + itoa(board.Lanes[1].ID) + `,"ids":[` + itoa(t2.ID) + `]}`
 	res := doJSON(t, ts, "POST", "/projects/1/tasks/"+itoa(t2.ID)+"/move", body)
@@ -227,7 +230,7 @@ func TestSettings(t *testing.T) {
 		t.Fatalf("label: %+v", b.Labels[0])
 	}
 	// Zusätzliche Lane anlegen, Pflicht-Löschung blockiert, Extra-Lane löschbar
-	task, _ := svc.CreateTask(ctx, "SETTIN", "Offen", "", 0, 0, 0, nil, "")
+	task, _ := svc.CreateTask(ctx, "SETTIN", "Offen", "", "", 0, 0, 0, nil, "")
 	_ = task
 	_, _ = svc.ConfigureMetadata(ctx, "SETTIN", service.MetaOp{Kind: service.KindLane, Action: service.ActionAdd, Name: "QA"})
 	b, _ = svc.GetBoard(ctx, "SETTIN")
@@ -357,4 +360,40 @@ func itoa(i int64) string {
 		return "-" + string(out)
 	}
 	return string(out)
+}
+
+func TestSSELiveUpdate(t *testing.T) {
+	ts, svc := newTestServer(t)
+	ctx := context.Background()
+	if _, err := svc.CreateProject(ctx, "SSE Test", ""); err != nil {
+		t.Fatal(err)
+	}
+
+	res := do(t, ts, "GET", "/events", nil, nil)
+	defer res.Body.Close()
+	if res.StatusCode != 200 || res.Header.Get("Content-Type") != "text/event-stream" {
+		t.Fatalf("events: %d %q", res.StatusCode, res.Header.Get("Content-Type"))
+	}
+	br := bufio.NewReader(res.Body)
+	if line, err := br.ReadString('\n'); err != nil || !strings.Contains(line, ": connected") {
+		t.Fatalf("connect-Event: %q %v", line, err)
+	}
+	// Mutation (simuliert Agent via Service) → SSE-Event muss kommen
+	if _, err := svc.CreateTask(ctx, "SSETES", "Live-Task", "", "", 0, 0, 0, nil, ""); err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for i := 0; i < 4; i++ {
+		line, err := br.ReadString('\n')
+		if err != nil {
+			break
+		}
+		if strings.Contains(line, "data: refresh") {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatal("kein refresh-Event nach Mutation erhalten")
+	}
 }

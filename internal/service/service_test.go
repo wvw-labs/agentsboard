@@ -49,7 +49,7 @@ func TestDescriptionLimits(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			task, err := s.CreateTask(ctx, p.Key, c.desc, "alice", 0, 0, 0, nil, lane)
+			task, err := s.CreateTask(ctx, p.Key, c.desc, "", "alice", 0, 0, 0, nil, lane)
 			if c.wantErr {
 				if err == nil {
 					t.Fatalf("erwartete Fehler für %s", c.name)
@@ -72,7 +72,7 @@ func TestDescriptionLimits(t *testing.T) {
 func TestTrimAndRuneCount(t *testing.T) {
 	s, ctx := newSvc(t)
 	p := mustCreate(t, s, ctx, "Trim")
-	task, err := s.CreateTask(ctx, p.Key, "  halloWelt😀  ", "", 0, 0, 0, nil, "")
+	task, err := s.CreateTask(ctx, p.Key, "  halloWelt😀  ", "", "", 0, 0, 0, nil, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -114,7 +114,7 @@ func TestSeeding(t *testing.T) {
 func TestTaskNumbersNeverReused(t *testing.T) {
 	s, ctx := newSvc(t)
 	p := mustCreate(t, s, ctx, "Nummern")
-	t1, err := s.CreateTask(ctx, p.Key, "erste", "", 0, 0, 0, nil, "")
+	t1, err := s.CreateTask(ctx, p.Key, "erste", "", "", 0, 0, 0, nil, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -124,7 +124,7 @@ func TestTaskNumbersNeverReused(t *testing.T) {
 	if err := s.DeleteTask(ctx, t1.Key); err != nil {
 		t.Fatal(err)
 	}
-	t2, err := s.CreateTask(ctx, p.Key, "zweite", "", 0, 0, 0, nil, "")
+	t2, err := s.CreateTask(ctx, p.Key, "zweite", "", "", 0, 0, 0, nil, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -146,7 +146,7 @@ func TestMoveAndPositions(t *testing.T) {
 
 	var ids []int64
 	for i := 0; i < 3; i++ {
-		task, err := s.CreateTask(ctx, p.Key, "task "+string(rune('a'+i)), "", 0, 0, 0, nil, "")
+		task, err := s.CreateTask(ctx, p.Key, "task "+string(rune('a'+i)), "", "", 0, 0, 0, nil, "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -213,7 +213,7 @@ func TestMergeOrderKeepsHidden(t *testing.T) {
 		if i == 1 || i == 3 {
 			owner = "bob"
 		}
-		if _, err := s.CreateTask(ctx, p.Key, "m"+itoa(int64(i)), owner, 0, 0, 0, nil, ""); err != nil {
+		if _, err := s.CreateTask(ctx, p.Key, "m"+itoa(int64(i)), "", owner, 0, 0, 0, nil, ""); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -272,7 +272,7 @@ func TestLaneDeleteRules(t *testing.T) {
 			qaID = l.ID
 		}
 	}
-	task, _ := s.CreateTask(ctx, p.Key, "Task in QA", "", 0, 0, 0, nil, "QA")
+	task, _ := s.CreateTask(ctx, p.Key, "Task in QA", "", "", 0, 0, 0, nil, "QA")
 	_, err = s.ConfigureMetadata(ctx, p.Key, MetaOp{Kind: KindLane, Action: ActionDelete, ID: qaID})
 	if err == nil {
 		t.Fatal("Lane mit Tasks ohne Ziel gelöscht")
@@ -315,7 +315,7 @@ func TestMetadataNullsAndForeignIDs(t *testing.T) {
 	module := b1.Modules[0]
 	prio := b1.Priorities[0]
 
-	task, err := s.CreateTask(ctx, p1.Key, "mit metadata", "o", label.ID, module.ID, prio.ID, nil, "")
+	task, err := s.CreateTask(ctx, p1.Key, "mit metadata", "", "o", label.ID, module.ID, prio.ID, nil, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -324,7 +324,7 @@ func TestMetadataNullsAndForeignIDs(t *testing.T) {
 	}
 	// fremdes Label aus p2
 	b2, _ := s.GetBoard(ctx, p2.Key)
-	_, err = s.CreateTask(ctx, p1.Key, "fremd", "", b2.Labels[0].ID, 0, 0, nil, "")
+	_, err = s.CreateTask(ctx, p1.Key, "fremd", "", "", b2.Labels[0].ID, 0, 0, nil, "")
 	if err == nil {
 		t.Fatal("fremdes Label akzeptiert")
 	}
@@ -378,13 +378,13 @@ func TestOverdueAndProgress(t *testing.T) {
 	past := time.Now().Add(-48 * time.Hour)
 	future := time.Now().Add(48 * time.Hour)
 
-	if _, err := s.CreateTask(ctx, p.Key, "überfällig offen", "", 0, 0, 0, &past, ""); err != nil {
+	if _, err := s.CreateTask(ctx, p.Key, "überfällig offen", "", "", 0, 0, 0, &past, ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.CreateTask(ctx, p.Key, "überfällig erledigt", "", 0, 0, 0, &past, itoa(done)); err != nil {
+	if _, err := s.CreateTask(ctx, p.Key, "überfällig erledigt", "", "", 0, 0, 0, &past, itoa(done)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.CreateTask(ctx, p.Key, "fällig", "", 0, 0, 0, &future, ""); err != nil {
+	if _, err := s.CreateTask(ctx, p.Key, "fällig", "", "", 0, 0, 0, &future, ""); err != nil {
 		t.Fatal(err)
 	}
 	projects, err := s.ListProjects(ctx, "created", false)
@@ -443,7 +443,7 @@ func TestUpdateTaskPartial(t *testing.T) {
 	s, ctx := newSvc(t)
 	p := mustCreate(t, s, ctx, "Partial")
 	b, _ := s.GetBoard(ctx, p.Key)
-	task, _ := s.CreateTask(ctx, p.Key, "anfang", "alice", b.Labels[0].ID, b.Modules[0].ID, b.Priorities[1].ID, nil, "")
+	task, _ := s.CreateTask(ctx, p.Key, "anfang", "", "alice", b.Labels[0].ID, b.Modules[0].ID, b.Priorities[1].ID, nil, "")
 	due := time.Now().Add(24 * time.Hour).UTC().Truncate(time.Second)
 	task, err := s.UpdateTask(ctx, task.Key, TaskUpdate{DueDate: &due})
 	if err != nil {
@@ -479,8 +479,8 @@ func TestSearchTasks(t *testing.T) {
 	p2 := mustCreate(t, s, ctx, "Search Two")
 	b1, _ := s.GetBoard(ctx, p1.Key)
 	past := time.Now().Add(-24 * time.Hour)
-	s.CreateTask(ctx, p1.Key, "Bug im Login", "alice", b1.Labels[1].ID, 0, 0, &past, "")
-	s.CreateTask(ctx, p2.Key, "Feature Darkmode", "bob", 0, 0, 0, nil, "")
+	s.CreateTask(ctx, p1.Key, "Bug im Login", "", "alice", b1.Labels[1].ID, 0, 0, &past, "")
+	s.CreateTask(ctx, p2.Key, "Feature Darkmode", "", "bob", 0, 0, 0, nil, "")
 
 	res, err := s.SearchTasks(ctx, TaskFilter{Text: "login"})
 	if err != nil || len(res) != 1 {
@@ -492,7 +492,7 @@ func TestSearchTasks(t *testing.T) {
 	}
 	// Tasks ohne explizite Priorität haben priority_id NULL; "none" muss gesetzt werden
 	nonePrio := b1.Priorities[0].ID
-	s.CreateTask(ctx, p1.Key, "Ohne Prio", "carol", 0, 0, nonePrio, nil, "")
+	s.CreateTask(ctx, p1.Key, "Ohne Prio", "", "carol", 0, 0, nonePrio, nil, "")
 	res, err = s.SearchTasks(ctx, TaskFilter{Priority: "none"})
 	if err != nil || len(res) != 1 || res[0].Owner != "carol" {
 		t.Fatalf("priority search: %v %+v", err, res)
@@ -523,7 +523,7 @@ func TestSearchTasks(t *testing.T) {
 func TestTaskRefByIDAndKey(t *testing.T) {
 	s, ctx := newSvc(t)
 	p := mustCreate(t, s, ctx, "Refs")
-	task, _ := s.CreateTask(ctx, p.Key, "ref test", "", 0, 0, 0, nil, "")
+	task, _ := s.CreateTask(ctx, p.Key, "ref test", "", "", 0, 0, 0, nil, "")
 	byKey, err := s.GetTask(ctx, task.Key)
 	if err != nil {
 		t.Fatal(err)
@@ -543,11 +543,11 @@ func TestTaskRefByIDAndKey(t *testing.T) {
 func TestMetadataAddUpdateReorder(t *testing.T) {
 	s, ctx := newSvc(t)
 	p := mustCreate(t, s, ctx, "MetaOps")
-	b, err := s.ConfigureMetadata(ctx, p.Key, MetaOp{Kind: KindLane, Action: ActionAdd, Name: "Review", MoveToID: 1})
+	b, err := s.ConfigureMetadata(ctx, p.Key, MetaOp{Kind: KindLane, Action: ActionAdd, Name: "QA", MoveToID: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if b.Lanes[1].Name != "Review" || len(b.Lanes) != 5 {
+	if b.Lanes[1].Name != "QA" || len(b.Lanes) != 5 {
 		t.Fatalf("lane add: %+v", b.Lanes)
 	}
 	// umbenennen
@@ -566,6 +566,10 @@ func TestMetadataAddUpdateReorder(t *testing.T) {
 	}
 	if b.Lanes[4].Name != newName {
 		t.Fatalf("lane reorder: %+v", b.Lanes)
+	}
+	// fixe Lane (Workflow-Status) darf nicht umbenannt werden
+	if _, err := s.ConfigureMetadata(ctx, p.Key, MetaOp{Kind: KindLane, Action: ActionUpdate, ID: b.Lanes[0].ID, Name: "Backlog"}); err == nil {
+		t.Fatal(" umbenennen einer fixen Lane hätte fehlschlagen müssen")
 	}
 	// label add with color + module add
 	if _, err := s.ConfigureMetadata(ctx, p.Key, MetaOp{Kind: KindLabel, Action: ActionAdd, Name: "security", Color: "#ff0000"}); err != nil {

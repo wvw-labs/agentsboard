@@ -70,6 +70,7 @@ func (s *Service) ConfigureMetadata(ctx context.Context, projectRef string, op M
 	if err != nil {
 		return nil, err
 	}
+	s.notify()
 	return board, nil
 }
 
@@ -146,6 +147,9 @@ func metaLane(ctx context.Context, tx db.TxIface, projectID int64, op MetaOp) er
 		l, err := laneOfProject(ctx, tx, op.ID, projectID)
 		if err != nil {
 			return err
+		}
+		if isRequiredLane(l.Name) && strings.TrimSpace(op.Name) != l.Name {
+			return vErr("Fixe Lane %q kann nicht umbenannt werden", l.Name)
 		}
 		isDone := l.IsDone
 		if op.IsDone != nil {

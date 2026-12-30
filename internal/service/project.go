@@ -303,7 +303,7 @@ func (s *Service) UpdateProject(ctx context.Context, ref, name, description stri
 				return err
 			}
 		}
-		touchActivity(ctx, tx, p.ID)
+		s.touchActivity(ctx, tx, p.ID)
 		out, err = loadProject(ctx, tx, p.ID)
 		return err
 	})
@@ -368,6 +368,7 @@ func queryLanes(ctx context.Context, tx db.TxIface, projectID int64) ([]Lane, er
 			return nil, err
 		}
 		l.IsDone = isDone != 0
+		l.IsFixed = isRequiredLane(l.Name)
 		out = append(out, l)
 	}
 	return out, rows.Err()
@@ -536,7 +537,7 @@ func insertAt(ctx context.Context, tx db.TxIface, laneID, taskID int64, pos int)
 }
 
 // CreateTask creates a task in the given (or first) lane.
-func (s *Service) CreateTask(ctx context.Context, projectRef, description, owner string, labelID, moduleID, priorityID int64, dueDate *time.Time, laneRef string) (*Task, error) {
+func (s *Service) CreateTask(ctx context.Context, projectRef, description, result, owner string, labelID, moduleID, priorityID int64, dueDate *time.Time, laneRef string) (*Task, error) {
 	desc, err := validateDescription(description)
 	if err != nil {
 		return nil, err
@@ -566,9 +567,9 @@ func (s *Service) CreateTask(ctx context.Context, projectRef, description, owner
 		}
 		now := fmtTime(time.Now())
 		res, err := tx.ExecContext(ctx, `
-			INSERT INTO tasks (project_id, number, lane_id, position, description, owner, label_id, module_id, priority_id, due_date, created_at, updated_at)
-			VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			p.ID, p.NextTaskNumber, lane.ID, desc, owner, nilIfZero(labelID), nilIfZero(moduleID), nilIfZero(priorityID), dueStr, now, now)
+			INSERT INTO tasks (project_id, number, lane_id, position, description, result, owner, label_id, module_id, priority_id, due_date, created_at, updated_at)
+			VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			p.ID, p.NextTaskNumber, lane.ID, desc, strings.TrimSpace(result), owner, nilIfZero(labelID), nilIfZero(moduleID), nilIfZero(priorityID), dueStr, now, now)
 		if err != nil {
 			return fmt.Errorf("Task anlegen: %w", err)
 		}
@@ -579,7 +580,7 @@ func (s *Service) CreateTask(ctx context.Context, projectRef, description, owner
 		if err := renumberLane(ctx, tx, lane.ID); err != nil {
 			return err
 		}
-		touchActivity(ctx, tx, p.ID)
+		s.touchActivity(ctx, tx, p.ID)
 		t, err = resolveTaskRef(ctx, tx, fmt.Sprintf("%d", taskID))
 		return err
 	})
@@ -637,6 +638,7 @@ func resolveLaneRef(ctx context.Context, tx db.TxIface, projectID int64, ref str
 // clears the due date.
 type TaskUpdate struct {
 	Description  *string
+	Result       *string
 	Owner        *string
 	LabelID      *int64 // 0 clears
 	ModuleID     *int64 // 0 clears
@@ -654,6 +656,7 @@ func (s *Service) UpdateTask(ctx context.Context, ref string, u TaskUpdate) (*Ta
 			return err
 		}
 		desc := old.Description
+		result := old.Result
 		owner := old.Owner
 		labelID, moduleID, priorityID := int64(0), int64(0), int64(0)
 		if old.LabelID != nil {
@@ -675,6 +678,9 @@ func (s *Service) UpdateTask(ctx context.Context, ref string, u TaskUpdate) (*Ta
 			if desc, err = validateDescription(*u.Description); err != nil {
 				return err
 			}
+		}
+		if u.Result != nil {
+			result = strings.TrimSpace(*u.Result)
 		}
 		if u.Owner != nil {
 			owner = strings.TrimSpace(*u.Owner)
@@ -714,11 +720,11 @@ func (s *Service) UpdateTask(ctx context.Context, ref string, u TaskUpdate) (*Ta
 		if dueDate != nil {
 			dueStr = fmtTime(*dueDate)
 		}
-		touchActivity(ctx, tx, old.ProjectID)
+		s.touchActivity(ctx, tx, old.ProjectID)
 		if _, err := tx.ExecContext(ctx, `
-			UPDATE tasks SET description = ?, owner = ?, label_id = ?, module_id = ?, priority_id = ?, due_date = ?, lane_id = ?, updated_at = ?
+			UPDATE tasks SET description = ?, result = ?, owner = ?, label_id = ?, module_id = ?, priority_id = ?, due_date = ?, lane_id = ?, updated_at = ?
 			WHERE id = ?`,
-			desc, owner, nilIfZero(labelID), nilIfZero(moduleID), nilIfZero(priorityID), dueStr, laneID, fmtTime(time.Now()), old.ID); err != nil {
+			desc, result, owner, nilIfZero(labelID), nilIfZero(moduleID), nilIfZero(priorityID), dueStr, laneID, fmtTime(time.Now()), old.ID); err != nil {
 			return err
 		}
 		t, err = resolveTaskRef(ctx, tx, fmt.Sprintf("%d", old.ID))
@@ -740,7 +746,7 @@ func (s *Service) DeleteTask(ctx context.Context, ref string) error {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM tasks WHERE id = ?`, t.ID); err != nil {
 			return err
 		}
-		touchActivity(ctx, tx, t.ProjectID)
+		s.touchActivity(ctx, tx, t.ProjectID)
 		return renumberLane(ctx, tx, t.LaneID)
 	})
 }
@@ -761,7 +767,7 @@ func (s *Service) MoveTask(ctx context.Context, ref string, laneRef string, posi
 			return err
 		}
 		if len(orderedIDs) > 0 {
-			if err := mergeOrder(ctx, tx, lane.ID, task, orderedIDs); err != nil {
+			if err := s.mergeOrder(ctx, tx, lane.ID, task, orderedIDs); err != nil {
 				return err
 			}
 		} else {
@@ -781,14 +787,14 @@ func (s *Service) MoveTask(ctx context.Context, ref string, laneRef string, posi
 // mergeOrder applies a desired visible order to a lane. Hidden tasks (not in
 // orderedIDs) keep their relative order and fill the remaining positions in
 // the regions where they originally were.
-func mergeOrder(ctx context.Context, tx db.TxIface, laneID int64, moved *Task, orderedIDs []int64) error {
+func (s *Service) mergeOrder(ctx context.Context, tx db.TxIface, laneID int64, moved *Task, orderedIDs []int64) error {
 	movedTaskID := moved.ID
 	// Make sure the moved task is in the target lane before ordering.
 	if moved.LaneID != laneID {
 		if _, err := tx.ExecContext(ctx, `UPDATE tasks SET lane_id = ?, position = 999999 WHERE id = ?`, laneID, movedTaskID); err != nil {
 			return err
 		}
-		touchActivity(ctx, tx, moved.ProjectID)
+		s.touchActivity(ctx, tx, moved.ProjectID)
 	}
 	rows, err := tx.QueryContext(ctx, `SELECT id FROM tasks WHERE lane_id = ? ORDER BY position, id`, laneID)
 	if err != nil {
@@ -863,9 +869,11 @@ func (s *Service) ArchiveProject(ctx context.Context, ref string, archived bool)
 	})
 }
 
-// touchActivity marks the project's last activity.
-func touchActivity(ctx context.Context, tx db.TxIface, projectID int64) {
+// touchActivity marks the project's last activity and fires the change
+// notifier so live-update clients (SSE) refresh immediately.
+func (s *Service) touchActivity(ctx context.Context, tx db.TxIface, projectID int64) {
 	_, _ = tx.ExecContext(ctx, `UPDATE projects SET last_activity = ? WHERE id = ?`, fmtTime(time.Now()), projectID)
+	s.notify()
 }
 
 // ProjectOwners returns the owners enabled for a project.
@@ -902,7 +910,7 @@ func (s *Service) SetProjectOwners(ctx context.Context, projectID int64, owners 
 				return err
 			}
 		}
-		touchActivity(ctx, tx, projectID)
+		s.touchActivity(ctx, tx, projectID)
 		return nil
 	})
 }
@@ -924,7 +932,7 @@ func (s *Service) ReportTaskDone(ctx context.Context, ref, agent string) (*Task,
 		if _, err := tx.ExecContext(ctx, `UPDATE tasks SET agent_report = ?, updated_at = ? WHERE id = ?`, agent, now, t.ID); err != nil {
 			return err
 		}
-		touchActivity(ctx, tx, t.ProjectID)
+		s.touchActivity(ctx, tx, t.ProjectID)
 		out, err = resolveTaskRef(ctx, tx, ref)
 		return err
 	})

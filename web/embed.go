@@ -8,6 +8,8 @@ import (
 	"io/fs"
 	"strings"
 	"time"
+
+	"agentsboard/internal/i18n"
 )
 
 //go:embed templates/*.html
@@ -46,6 +48,7 @@ func init() {
 		},
 		"eq":     func(a, b any) bool { return a == b },
 		"hasVal": func(s string) bool { return strings.TrimSpace(s) != "" },
+		"i18n":   func(lang, key string) string { return i18n.T(lang, key) },
 	}
 	Tmpl = template.Must(template.New("").Funcs(funcMap).ParseFS(templateFS, "templates/*.html"))
 }

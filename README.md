@@ -4,6 +4,36 @@ Produktionsreife Kanban-WebApp für Projektmanagement in Go, mit integriertem
 MCP-Server (Streamable HTTP + stdio), über den LLMs alle Entitäten verwalten
 können.
 
+![Dashboard](docs/screenshots/dashboard.png)
+
+![Board](docs/screenshots/board.png)
+
+![Task-Modal](docs/screenshots/task-modal.png)
+
+![Einstellungen](docs/screenshots/settings.png)
+
+![Dashboard (EN)](docs/screenshots/dashboard-en.png)
+
+## Features
+
+- **Kanban-Board** mit fixem Workflow (Offen → In Bearbeitung → Review →
+  Abgeschlossen; diese Lanes sind fix und nicht löschbar, beliebig viele
+  eigene Lanes danach). Lane = Status: Drag & Drop (oder Select im Task-Modal)
+  ändert den Status.
+- **Live-Updates** via SSE (`GET /events`, gleicher Port): Jede Mutation —
+  ob per UI oder per MCP-Agent — aktualisiert offene Boards sofort
+  (EventSource + 5s-Polling-Fallback).
+- **MCP-Server** für LLM-Agents: Tasks anlegen/ändern/verschieben, eigene
+  Agent-Rolle (`set_agent`), erledigt melden (`agent_report_done` →
+  `agent_report` wird am Task sichtbar).
+- **Task-Felder**: Beschreibung (255), Owner, Label, Modul, Priorität,
+  Fälligkeit, Lane/Status und **Result** (Freitext-Textarea fürs Ergebnis).
+- **Mehrsprachig**: Deutsch/Englisch, umschaltbar in den globalen Settings
+  (`Sprache`); alle UI-Texte übersetzt.
+- **Owner-Verwaltung**: globale Owner-Liste + aktivierbare Owner pro Projekt.
+- Keine externen Frontend-Dependencies: Vanilla-CSS, HTMX + SortableJS
+  (vendored), reines Go-Backend, SQLite.
+
 ## Start
 
 ```bash
@@ -15,6 +45,7 @@ Demo-freier Startzustand). Ohne Flags:
 
 - Web-UI auf `http://127.0.0.1:8080`
 - MCP unter `http://127.0.0.1:8080/mcp` (Streamable HTTP)
+- SSE-Live-Updates unter `http://127.0.0.1:8080/events`
 - SQLite unter `./data/agentsboard.db`
 
 ## Flags
@@ -115,10 +146,18 @@ Wenn der Webserver läuft:
 
 ## Tools
 
-`list_projects`, `create_project`, `update_project`, `delete_project`,
-`get_project_board`, `configure_project_metadata` (add/update/delete/reorder
-für Lanes, Labels, Module, Prioritäten), `create_task`, `get_task`,
-`update_task` (weggelassene Felder bleiben unverändert, `""` leert sie),
-`move_task`, `delete_task`, `search_tasks`.
+**Superadmin:** `list_projects`, `create_project`, `update_project`,
+`delete_project`, `archive_project`, `get_project_board`,
+`configure_project_metadata` (add/update/delete/reorder für Lanes, Labels,
+Module, Prioritäten), `create_task`, `get_task`, `update_task` (weggelassene
+Felder bleiben unverändert, `""` leert sie; inkl. `result`), `move_task`,
+`delete_task`, `search_tasks`, `get_global_settings`,
+`update_global_settings` (Sektionen owners/lanes/labels/modules/priorities/
+sprache via `language`).
+
+**Agent:** `set_agent`, `get_tasks`, `agent_get_task`, `agent_report_done`
+(setzt `agent_report`; die Lane verschiebt der Superadmin).
 
 Tasks sind immer über ID **oder** `KEY-n` (z.B. `KAN-3`) ansprechbar.
+Fixe Workflow-Lanes (Offen/In Bearbeitung/Review/Abgeschlossen) können nicht
+gelöscht oder umbenannt werden.

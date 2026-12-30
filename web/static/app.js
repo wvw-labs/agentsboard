@@ -93,7 +93,63 @@
     return m ? m[1] : "0";
   }
 
-  document.addEventListener("DOMContentLoaded", initBoard);
+  // --- Live-Filter: Selects/Checkboxen sofort, Textsuche entprellt ---
+  function initLiveFilters() {
+    var form = document.getElementById("filter-form");
+    if (!form || form.dataset.liveBound) return;
+    form.dataset.liveBound = "1";
+    var textTimer = null;
+    form.addEventListener("change", function (e) {
+      if (e.target && e.target.type === "search") return; // Text läuft über input
+      form.submit();
+    });
+    form.addEventListener("input", function (e) {
+      if (!e.target || e.target.type !== "search") return;
+      clearTimeout(textTimer);
+      textTimer = setTimeout(function () { form.submit(); }, 400);
+    });
+  }
+
+  // --- Auto-Refresh: Board alle 5s neu laden (Agenten-Änderungen live sehen) ---
+  var refreshing = false;
+  function refreshBoard() {
+    if (refreshing) return;
+    if (document.querySelector("dialog[open]")) return; // Modal ist offen → nicht stören
+    if (document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
+    refreshing = true;
+    fetch(location.href, { headers: { "HX-Request": "true" } })
+      .then(function (r) { return r.text(); })
+      .then(function (html) {
+        var doc = new DOMParser().parseFromString(html, "text/html");
+        var fresh = doc.getElementById("board-live");
+        var cur = document.getElementById("board-live");
+        if (fresh && cur) {
+          cur.innerHTML = fresh.innerHTML;
+          initBoard();
+          initLiveFilters();
+        }
+      })
+      .catch(function () { /* nächste Runde */ })
+      .finally(function () { refreshing = false; });
+  }
+
+  // --- Live-Updates via SSE (gleicher Port): Event → Board sofort neu laden ---
+  function initLive() {
+    if (!window.EventSource) return;
+    try {
+      var es = new EventSource("/events");
+      es.onmessage = function () { refreshBoard(); };
+      // bei Verbindungsverlust: EventSource reconnectet automatisch;
+      // Intervall-Fallback bleibt für den Fall, dass SSE blockiert ist.
+    } catch (e) { /* Fallback läuft über das Intervall */ }
+  }
+
+  document.addEventListener("DOMContentLoaded", function () {
+    initBoard();
+    initLiveFilters();
+    initLive();
+    if (document.getElementById("board-live")) setInterval(refreshBoard, 5000);
+  });
 })();
   // Lösch-Modal: Bestätigung erst bei exakt getipptem Projektnamen
   document.addEventListener('input', function (e) {

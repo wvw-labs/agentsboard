@@ -1,5 +1,5 @@
 {{define "layout"}}<!DOCTYPE html>
-<html lang="de">
+<html lang="{{if eq .Lang "en"}}en{{else}}de{{end}}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -15,9 +15,9 @@
 <header class="topbar">
   <a class="brand" href="/">📋 AgentsBoard</a>
   <nav class="topnav">
-    <a href="/settings" class="btn ghost small" data-testid="global-settings-link">⚙ Global</a>
+    <a href="/settings" class="btn ghost small" data-testid="global-settings-link"><span class="btn-icon" aria-hidden="true">⚙️</span> {{i18n .Lang "nav.global"}}</a>
   </nav>
-  <button id="theme-toggle" class="btn ghost" type="button" aria-label="Theme wechseln" data-testid="theme-toggle">🌓 Theme</button>
+  <button id="theme-toggle" class="btn ghost" type="button" aria-label="{{i18n .Lang "theme.toggle"}}" data-testid="theme-toggle"><span class="btn-icon" aria-hidden="true">🌓</span> {{i18n .Lang "theme.toggle"}}</button>
 </header>
 <main class="main">
 {{.Body}}

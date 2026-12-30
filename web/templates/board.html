@@ -3,48 +3,49 @@
     <h1>{{.Board.Project.Key}} – {{.Board.Project.Name}}</h1>
     {{if .Board.Project.Description}}<p class="muted">{{.Board.Project.Description}}</p>{{end}}
   </div>
-  <a class="btn ghost icon-btn" href="/projects/{{.Board.Project.ID}}/settings" aria-label="Einstellungen" title="Einstellungen" data-testid="open-settings">⚙</a>
+  <a class="btn ghost icon-btn" href="/projects/{{.Board.Project.ID}}/settings" aria-label="{{i18n .Lang "board.settings"}}" title="{{i18n .Lang "board.settings"}}" data-testid="open-settings"><span class="btn-icon" aria-hidden="true">⚙️</span></a>
 </div>
 
-<form class="filter-bar" method="get" action="/projects/{{.Board.Project.ID}}" data-testid="filter-bar">
-  <label class="filter-field">Owner
+<div id="board-live">
+<form class="filter-bar" method="get" action="/projects/{{.Board.Project.ID}}" data-testid="filter-bar" id="filter-form">
+  <label class="filter-field">{{i18n .Lang "filter.owner"}}
     <select name="owner" data-testid="filter-owner">
-      <option value="">alle</option>
+      <option value="">{{i18n $.Lang "filter.all"}}</option>
       {{range .Owners}}<option value="{{.}}" {{if eq . $.Filters.Owner}}selected{{end}}>{{.}}</option>{{end}}
     </select>
   </label>
-  <label class="filter-field">Label
+  <label class="filter-field">{{i18n .Lang "filter.label"}}
     <select name="label" data-testid="filter-label">
-      <option value="">alle</option>
+      <option value="">{{i18n $.Lang "filter.all"}}</option>
       {{range .Board.Labels}}<option value="{{.Name}}" {{if eq .Name $.Filters.Label}}selected{{end}}>{{.Name}}</option>{{end}}
     </select>
   </label>
-  <label class="filter-field">Modul
+  <label class="filter-field">{{i18n .Lang "filter.module"}}
     <select name="module" data-testid="filter-module">
-      <option value="">alle</option>
+      <option value="">{{i18n $.Lang "filter.all"}}</option>
       {{range .Board.Modules}}<option value="{{.Name}}" {{if eq .Name $.Filters.Module}}selected{{end}}>{{.Name}}</option>{{end}}
     </select>
   </label>
-  <label class="filter-field">Priorität
+  <label class="filter-field">{{i18n .Lang "filter.priority"}}
     <select name="priority" data-testid="filter-priority">
-      <option value="">alle</option>
+      <option value="">{{i18n $.Lang "filter.all"}}</option>
       {{range .Board.Priorities}}<option value="{{.Name}}" {{if eq .Name $.Filters.Priority}}selected{{end}}>{{.Name}}</option>{{end}}
     </select>
   </label>
-  <label class="filter-field">Status
+  <label class="filter-field">{{i18n .Lang "filter.status"}}
     <select name="status" data-testid="filter-status">
-      <option value="">alle</option>
-      <option value="open" {{if eq "open" $.Filters.Status}}selected{{end}}>offen</option>
-      <option value="done" {{if eq "done" $.Filters.Status}}selected{{end}}>erledigt</option>
+      <option value="">{{i18n $.Lang "filter.all"}}</option>
+      <option value="open" {{if eq "open" $.Filters.Status}}selected{{end}}>{{i18n $.Lang "filter.open"}}</option>
+      <option value="done" {{if eq "done" $.Filters.Status}}selected{{end}}>{{i18n $.Lang "filter.done"}}</option>
       {{range .Board.Lanes}}<option value="{{.Name}}" {{if eq .Name $.Filters.Status}}selected{{end}}>{{.Name}}</option>{{end}}
     </select>
   </label>
-  <label class="filter-field">Text
+  <label class="filter-field">{{i18n .Lang "filter.text"}}
     <input type="search" name="text" value="{{.Filters.Text}}" data-testid="filter-text">
   </label>
-  <label class="filter-check"><input type="checkbox" name="overdue" value="1" {{if .Filters.Overdue}}checked{{end}} data-testid="filter-overdue"> nur überfällig</label>
-  <button class="btn" type="submit" data-testid="filter-apply">Filtern</button>
-  {{if .HasFilter}}<a class="btn ghost" href="/projects/{{.Board.Project.ID}}">Zurücksetzen</a>{{end}}
+  <label class="filter-check"><input type="checkbox" name="overdue" value="1" {{if .Filters.Overdue}}checked{{end}} data-testid="filter-overdue"> {{i18n .Lang "filter.overdueOnly"}}</label>
+  <button class="btn small" type="submit" data-testid="filter-apply"><span class="btn-icon" aria-hidden="true">🔍</span> {{i18n .Lang "filter.apply"}}</button>
+  <a class="btn ghost small" href="/projects/{{.Board.Project.ID}}" data-testid="filter-reset"><span class="btn-icon" aria-hidden="true">↺</span> {{i18n .Lang "filter.reset"}}</a>
 </form>
 
 <div class="board" data-testid="board">
@@ -53,13 +54,15 @@
     <header class="lane-head">
       <h2>{{.Name}} <span class="lane-count">{{index $.LaneCounts .ID}}</span></h2>
       <button class="btn ghost small" type="button" data-testid="lane-add-{{.ID}}"
-              onclick="openTaskDialog({{$.Board.Project.ID}}, {{.ID}}, 0)">+ Task</button>
+              onclick="openTaskDialog({{$.Board.Project.ID}}, {{.ID}}, 0)"><span class="btn-icon" aria-hidden="true">➕</span> {{i18n $.Lang "board.addTask"}}</button>
     </header>
     <div class="lane-list" data-lane-id="{{.ID}}" data-testid="lane-list-{{.ID}}">
       {{$laneID := .ID}}
       {{range $.Tasks}}{{if eq .LaneID $laneID}}
       <article class="card {{if .Overdue}}card-overdue{{end}}"
                data-task-id="{{.ID}}" data-testid="task-{{.ID}}">
+        <button class="card-edit" type="button" data-testid="task-edit-{{.ID}}" title="{{i18n $.Lang "modal.edit"}}"
+                onclick="openTaskDialog({{$.Board.Project.ID}}, 0, {{.ID}})"><span class="btn-icon" aria-hidden="true">✏️</span></button>
         <div class="card-top">
           <span class="card-key">{{.Key}}</span>
           {{if .LabelID}}<span class="badge" style="background: {{.LabelColor}}">{{.LabelName}}</span>{{end}}
@@ -67,21 +70,18 @@
         </div>
         <p class="card-desc">{{.Description}}</p>
         <div class="card-meta">
-          {{if .AgentReport}}<span class="badge" style="background:#16a34a" title="Vom Agent gemeldet">✓ {{.AgentReport}}</span>{{end}}
           {{if .Owner}}<span class="owner" data-testid="task-owner-{{.ID}}">{{.Owner}}</span>{{end}}
+          {{if .AgentReport}}<span class="agent-report-badge" title="{{i18n $.Lang "modal.agentReport"}}: {{.AgentReport}}" data-testid="task-agent-report-{{.ID}}">✓ {{i18n $.Lang "card.agentReport"}}: {{.AgentReport}}</span>{{end}}
+          {{if .Result}}<span class="result-indicator" title="{{i18n $.Lang "modal.result"}}" data-testid="task-result-{{.ID}}">📄</span>{{end}}
           {{if .ModuleID}}<span class="module-tag">{{.ModuleName}}</span>{{end}}
           {{if .DueDate}}<span class="due {{if .Overdue}}overdue{{end}}">{{dateUI .DueDate}}</span>{{end}}
-        </div>
-        <div class="card-actions">
-          <button class="btn ghost small" type="button" data-testid="task-edit-{{.ID}}"
-                  hx-get="/projects/{{$.Board.Project.ID}}/tasks/{{.ID}}/edit"
-                  hx-target="#modal-slot" hx-swap="outerHTML">Bearbeiten</button>
         </div>
       </article>
       {{end}}{{end}}
     </div>
   </section>
 {{end}}
+</div>
 </div>
 
 <div id="modal-slot" data-testid="modal-slot"></div>

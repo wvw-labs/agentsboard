@@ -13,6 +13,7 @@ import (
 
 // GlobalSettings are the app-wide defaults and the global owner list.
 type GlobalSettings struct {
+	Language   string           `json:"language"` // UI-Sprache: "de" oder "en"
 	Lanes      []GlobalLane     `json:"lanes"`
 	Labels     []GlobalLabel    `json:"labels"`
 	Modules    []string         `json:"modules"`
@@ -38,7 +39,8 @@ type GlobalPriority struct {
 // DefaultGlobalSettings are the built-in defaults when nothing was saved yet.
 func DefaultGlobalSettings() GlobalSettings {
 	g := GlobalSettings{
-		Owners: []string{"alice", "bob", "carol"},
+		Owners:   []string{"alice", "bob", "carol", "mira", "bonsai", "james", "picasso"},
+		Language: "de",
 	}
 	for _, l := range defaultLanes {
 		g.Lanes = append(g.Lanes, GlobalLane{Name: l.name, IsDone: l.isDone})
@@ -75,6 +77,15 @@ func getGlobalTx(ctx context.Context, q queryRower) (GlobalSettings, error) {
 	if err := json.Unmarshal([]byte(raw.String), &g); err != nil {
 		return GlobalSettings{}, fmt.Errorf("globale Einstellungen beschädigt: %w", err)
 	}
+	if g.Language == "" {
+		g.Language = "de"
+	}
+	// Immer verfügbare Owner sicherstellen (auch bei gespeicherten Settings).
+	for _, o := range []string{"mira", "bonsai", "james", "picasso"} {
+		if !containsStr(g.Owners, o) {
+			g.Owners = append(g.Owners, o)
+		}
+	}
 	return g, nil
 }
 
@@ -84,12 +95,16 @@ func (s *Service) SetGlobalSettings(ctx context.Context, g GlobalSettings) error
 	if err != nil {
 		return err
 	}
-	return s.db.Tx(ctx, func(tx db.TxIface) error {
+	err = s.db.Tx(ctx, func(tx db.TxIface) error {
 		_, err := tx.ExecContext(ctx,
 			`INSERT INTO settings (key, value) VALUES ('global', ?)
 			 ON CONFLICT(key) DO UPDATE SET value = excluded.value`, string(b))
 		return err
 	})
+	if err == nil {
+		s.notify()
+	}
+	return err
 }
 
 // GlobalOwnerUnion returns the global owners plus the project's task owners,
@@ -124,6 +139,11 @@ func (s *Service) GlobalOwnerUnion(ctx context.Context, projectID int64) ([]stri
 // mutateGlobal applies an add/delete operation to one list of the global settings.
 func MutateGlobal(g GlobalSettings, section, action, name, color string, isDone bool) GlobalSettings {
 	switch section {
+	case "language":
+		switch strings.TrimSpace(name) {
+		case "de", "en":
+			g.Language = strings.TrimSpace(name)
+		}
 	case "owners":
 		if action == string(ActionDelete) {
 			g.Owners = removeStr(g.Owners, name)

@@ -83,9 +83,12 @@ func main() {
 	mcpHandler := sdk.NewStreamableHTTPHandler(func(*http.Request) *sdk.Server {
 		return appmcp.NewServer(svc)
 	}, nil)
+	wsrv := web.New(svc, log, mcpHandler)
+	// Jede Mutation (Web oder MCP) stößt ein SSE-Event an → Board aktualisiert sich live.
+	svc.SetChangeNotifier(wsrv.Notify)
 	srv := &http.Server{
 		Addr:              *addr,
-		Handler:           web.New(svc, log, mcpHandler).Handler(),
+		Handler:           wsrv.Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      60 * time.Second,

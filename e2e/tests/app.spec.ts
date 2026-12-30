@@ -226,15 +226,23 @@ test('Einstellungen: alles bearbeiten', async ({ cleanPage: page }) => {
   await page.getByTestId('lane-add').click();
   await expect(page.locator('[data-testid="settings-lanes"] li')).toHaveCount(5);
 
-  // Lane umbenennen (erste), mit Retry falls ein Reload dazwischenfunkt
+  // Lane umbenennen (die neu angelegte QA-Lane; fixe Lanes sind readonly),
+  // mit Retry falls ein Reload dazwischenfunkt
   let renamed = false;
   for (let attempt = 0; attempt < 3 && !renamed; attempt++) {
-    const firstRowId = await page.locator('[data-testid="settings-lanes"] li').first().getAttribute('data-testid').then(t => t.split('-')[2]);
-    await page.getByTestId(`lane-name-${firstRowId}`).fill('Eingang');
-    await page.getByTestId(`lane-update-${firstRowId}`).click();
+    const rows = page.locator('[data-testid="settings-lanes"] li');
+    const count = await rows.count();
+    let targetId = '';
+    for (let i = 0; i < count; i++) {
+      const rowId = (await rows.nth(i).getAttribute('data-testid')).split('-')[2];
+      const val = await page.getByTestId(`lane-name-${rowId}`).inputValue();
+      if (val === 'QA' || val === 'Eingang') { targetId = rowId; break; }
+    }
+    await page.getByTestId(`lane-name-${targetId}`).fill('Eingang');
+    await page.getByTestId(`lane-update-${targetId}`).click();
     renamed = await expect
       .poll(async () => {
-        try { return await page.getByTestId(`lane-name-${firstRowId}`).inputValue(); } catch { return null; }
+        try { return await page.getByTestId(`lane-name-${targetId}`).inputValue(); } catch { return null; }
       }, { timeout: 4000 })
       .toBe('Eingang')
       .then(() => true)
@@ -249,7 +257,7 @@ test('Einstellungen: alles bearbeiten', async ({ cleanPage: page }) => {
       const names = await page
         .locator('[data-testid="settings-lanes"] li input[name="name"]:not([type="hidden"])')
         .evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value));
-      return names[3] === 'QA'; // QA von Index 4 per ↑ auf Index 3 gerutscht
+      return names[3] === 'Eingang'; // QA/Eingang von Index 4 per ↑ auf Index 3 gerutscht
     } catch {
       return false;
     }
@@ -295,7 +303,7 @@ test('Lane mit Tasks löschen', async ({ cleanPage: page }) => {
     const rows = page.locator('[data-testid="settings-lanes"] li:has(input[name="name"][value="QA"])');
     if (await rows.count() === 0) break;
     const qaId = (await rows.first().getAttribute('data-testid')).split('-')[2];
-    await rows.first().locator('select[name="position"]').selectOption({ label: 'Offen' });
+    await rows.first().locator('select[name="target"]').selectOption({ label: 'Offen' });
     await page.getByTestId(`lane-delete-${qaId}`).click();
     await page.waitForLoadState('load');
   }

@@ -1,18 +1,18 @@
 <div class="page-head">
-  <h1>Einstellungen – {{.Board.Project.Name}}</h1>
-  <a class="btn ghost" href="/projects/{{.Board.Project.ID}}" data-testid="back-to-board">← Zurück zum Board</a>
+  <h1>{{i18n .Lang "settings.title"}} – {{.Board.Project.Name}}</h1>
+  <a class="btn ghost" href="/projects/{{.Board.Project.ID}}" data-testid="back-to-board"><span class="btn-icon" aria-hidden="true">←</span> {{i18n .Lang "settings.back"}}</a>
 </div>
 
 <section class="settings-section" data-testid="settings-project">
-  <h2>Projekt</h2>
+  <h2>{{i18n .Lang "settings.project"}}</h2>
   <form method="post" action="/projects/{{.Board.Project.ID}}/settings" hx-post="/projects/{{.Board.Project.ID}}/settings" hx-swap="none">
     <input type="hidden" name="section" value="project">
-    <label for="set-name">Name</label>
+    <label for="set-name">{{i18n .Lang "dialog.name"}}</label>
     <input id="set-name" name="name" value="{{.Board.Project.Name}}" required data-testid="settings-project-name">
-    <label for="set-desc">Beschreibung</label>
-    <textarea id="set-desc" name="description" data-testid="settings-project-description">{{.Board.Project.Description}}</textarea>
+    <label for="set-desc">{{i18n .Lang "dialog.description"}}</label>
+    <textarea id="set-desc" name="description" rows="4" data-testid="settings-project-description">{{.Board.Project.Description}}</textarea>
     <div class="form-actions">
-      <button type="submit" class="btn primary" data-testid="settings-project-save">Speichern</button>
+      <button type="submit" class="btn small primary" data-testid="settings-project-save"><span class="btn-icon" aria-hidden="true">💾</span> {{i18n .Lang "settings.save"}}</button>
     </div>
   </form>
 </section>
@@ -20,69 +20,48 @@
 {{$pid := .Board.Project.ID}}
 
 <section class="settings-section" data-testid="settings-owners">
-  <h2>Owner für dieses Projekt</h2>
+  <h2>{{i18n .Lang "settings.owners"}}</h2>
   <form method="post" action="/projects/{{.Board.Project.ID}}/settings" hx-post="/projects/{{.Board.Project.ID}}/settings" hx-swap="none" class="meta-row">
     <input type="hidden" name="section" value="owners">
     {{range .GlobalOwners}}
     <label class="filter-check"><input type="checkbox" name="owner" value="{{.}}" {{if index $.ProjectOwnerMap .}}checked{{end}} data-testid="project-owner-{{.}}"> {{.}}</label>
     {{end}}
-    <button type="submit" class="btn small primary" data-testid="project-owners-save">Speichern</button>
+    <span class="row-actions">
+      <button type="submit" class="btn small primary" data-testid="project-owners-save"><span class="btn-icon" aria-hidden="true">💾</span> {{i18n $.Lang "settings.save"}}</button>
+    </span>
   </form>
 </section>
 
 <section class="settings-section" data-testid="settings-lanes">
-  <h2>Lanes</h2>
+  <h2>{{i18n .Lang "settings.lanes"}}</h2>
   <ul class="meta-list">
     {{range $i, $l := .Board.Lanes}}
     <li class="lane-row" data-testid="lane-row-{{$l.ID}}">
-      <form method="post" action="/projects/{{$pid}}/settings" hx-post="/projects/{{$pid}}/settings" hx-swap="none" class="meta-row">
+      <form method="post" action="/projects/{{$pid}}/settings" hx-post="/projects/{{$pid}}/settings" hx-swap="none" class="meta-row lane-form">
         <input type="hidden" name="section" value="lane">
         <input type="hidden" name="kind" value="lane">
         <input type="hidden" name="id" value="{{$l.ID}}">
-        <input type="text" name="name" value="{{$l.Name}}" aria-label="Lane-Name" data-testid="lane-name-{{$l.ID}}">
-        <label class="filter-check"><input type="checkbox" name="is_done" value="1" {{if $l.IsDone}}checked{{end}} aria-label="Erledigt-Lane"> erledigt</label>
-        <button type="submit" name="action" value="update" class="btn small" data-testid="lane-update-{{$l.ID}}">Speichern</button>
-      </form>
-      {{if gt $i 0}}
-      <form method="post" action="/projects/{{$pid}}/settings" hx-post="/projects/{{$pid}}/settings" hx-swap="none" class="meta-row inline">
-        <input type="hidden" name="section" value="lane">
-        <input type="hidden" name="kind" value="lane">
-        <input type="hidden" name="id" value="{{$l.ID}}">
-        <input type="hidden" name="name" value="{{$l.Name}}">
         {{if $l.IsDone}}<input type="hidden" name="is_done" value="1">{{end}}
-        <input type="hidden" name="action" value="reorder">
-        <input type="hidden" name="position" value="{{sub $i 1}}">
-        <button type="submit" class="btn small ghost" aria-label="Nach oben" data-testid="lane-up-{{$l.ID}}">↑</button>
-      </form>
-      {{end}}
-      {{if lt (sub (len $.Board.Lanes) 1) $i}}
-      <form method="post" action="/projects/{{$pid}}/settings" hx-post="/projects/{{$pid}}/settings" hx-swap="none" class="meta-row inline">
-        <input type="hidden" name="section" value="lane">
-        <input type="hidden" name="kind" value="lane">
-        <input type="hidden" name="id" value="{{$l.ID}}">
-        <input type="hidden" name="name" value="{{$l.Name}}">
-        {{if $l.IsDone}}<input type="hidden" name="is_done" value="1">{{end}}
-        <input type="hidden" name="action" value="reorder">
-        <input type="hidden" name="position" value="{{plus $i 1}}">
-        <button type="submit" class="btn small ghost" aria-label="Nach unten" data-testid="lane-down-{{$l.ID}}">↓</button>
-      </form>
-      {{end}}
-      {{if gt (len $.Board.Lanes) 1}}
-      <form method="post" action="/projects/{{$pid}}/settings" hx-post="/projects/{{$pid}}/settings" hx-swap="none" class="meta-row inline">
-        <input type="hidden" name="section" value="lane">
-        <input type="hidden" name="kind" value="lane">
-        <input type="hidden" name="id" value="{{$l.ID}}">
-        <input type="hidden" name="name" value="{{$l.Name}}">
-        {{if $l.IsDone}}<input type="hidden" name="is_done" value="1">{{end}}
-        <input type="hidden" name="action" value="delete">
-        <label class="filter-check small-label">Tasks bei Löschung verschieben nach:
-          <select name="position" aria-label="Ziel-Lane beim Löschen" data-testid="lane-target-{{$l.ID}}">
+        {{if $l.IsFixed}}<span class="lane-lock" title="{{i18n $.Lang "settings.fixedLane"}}">🔒</span>{{end}}
+        <input type="text" name="name" value="{{$l.Name}}" {{if $l.IsFixed}}readonly{{end}} aria-label="{{i18n $.Lang "settings.lanes"}}" data-testid="lane-name-{{$l.ID}}">
+        <label class="filter-check"><input type="checkbox" name="is_done" value="1" {{if $l.IsDone}}checked{{end}} aria-label="{{i18n $.Lang "settings.done"}}"> {{i18n $.Lang "settings.done"}}</label>
+        <span class="row-actions">
+          <button type="submit" name="action" value="update" class="btn small" data-testid="lane-update-{{$l.ID}}"><span class="btn-icon" aria-hidden="true">💾</span> {{i18n $.Lang "settings.save"}}</button>
+          {{if gt $i 0}}
+          <button type="submit" name="action" value="reorder" class="btn small ghost" onclick="document.getElementById('lane-pos-{{$l.ID}}').value='{{sub $i 1}}'" aria-label="{{i18n $.Lang "settings.up"}}" data-testid="lane-up-{{$l.ID}}">↑</button>
+          {{end}}
+          {{if lt (sub (len $.Board.Lanes) 1) $i}}
+          <button type="submit" name="action" value="reorder" class="btn small ghost" onclick="document.getElementById('lane-pos-{{$l.ID}}').value='{{plus $i 1}}'" aria-label="{{i18n $.Lang "settings.down"}}" data-testid="lane-down-{{$l.ID}}">↓</button>
+          {{end}}
+          <input type="hidden" id="lane-pos-{{$l.ID}}" name="position" value="0">
+          {{if and (gt (len $.Board.Lanes) 1) (not $l.IsFixed)}}
+          <select name="target" aria-label="{{i18n $.Lang "settings.lanes"}}" data-testid="lane-target-{{$l.ID}}">
             {{range $.Board.Lanes}}{{if ne .ID $l.ID}}<option value="{{.ID}}">{{.Name}}</option>{{end}}{{end}}
           </select>
-        </label>
-        <button type="submit" class="btn small danger" data-testid="lane-delete-{{$l.ID}}">Löschen</button>
+          <button type="submit" name="action" value="delete" class="btn small danger" data-testid="lane-delete-{{$l.ID}}"><span class="btn-icon" aria-hidden="true">🗑️</span> {{i18n $.Lang "settings.delete"}}</button>
+          {{end}}
+        </span>
       </form>
-      {{end}}
     </li>
     {{end}}
   </ul>
@@ -90,13 +69,15 @@
     <input type="hidden" name="section" value="lane">
     <input type="hidden" name="kind" value="lane">
     <input type="hidden" name="action" value="add">
-    <input type="text" name="name" placeholder="Neue Lane" aria-label="Neue Lane" data-testid="lane-new-name">
-    <button type="submit" class="btn small primary" data-testid="lane-add">Hinzufügen</button>
+    <input type="text" name="name" placeholder="{{i18n .Lang "settings.newLane"}}" aria-label="{{i18n .Lang "settings.newLane"}}" data-testid="lane-new-name">
+    <span class="row-actions">
+      <button type="submit" class="btn small primary" data-testid="lane-add"><span class="btn-icon" aria-hidden="true">➕</span> {{i18n $.Lang "settings.add"}}</button>
+    </span>
   </form>
 </section>
 
 <section class="settings-section" data-testid="settings-labels">
-  <h2>Labels</h2>
+  <h2>{{i18n .Lang "settings.labels"}}</h2>
   <ul class="meta-list">
     {{range .Board.Labels}}
     <li data-testid="label-row-{{.ID}}">
@@ -104,10 +85,12 @@
         <input type="hidden" name="section" value="label">
         <input type="hidden" name="kind" value="label">
         <input type="hidden" name="id" value="{{.ID}}">
-        <input type="text" name="name" value="{{.Name}}" aria-label="Label-Name" data-testid="label-name-{{.ID}}">
-        <input type="color" name="color" value="{{.Color}}" aria-label="Label-Farbe" data-testid="label-color-{{.ID}}">
-        <button type="submit" name="action" value="update" class="btn small" data-testid="label-update-{{.ID}}">Speichern</button>
-        <button type="submit" name="action" value="delete" class="btn small danger" data-testid="label-delete-{{.ID}}">Löschen</button>
+        <input type="text" name="name" value="{{.Name}}" aria-label="{{i18n $.Lang "settings.labels"}}" data-testid="label-name-{{.ID}}">
+        <input type="color" name="color" value="{{.Color}}" aria-label="{{i18n $.Lang "settings.labels"}}" data-testid="label-color-{{.ID}}">
+        <span class="row-actions">
+          <button type="submit" name="action" value="update" class="btn small" data-testid="label-update-{{.ID}}"><span class="btn-icon" aria-hidden="true">💾</span> {{i18n $.Lang "settings.save"}}</button>
+          <button type="submit" name="action" value="delete" class="btn small danger" data-testid="label-delete-{{.ID}}"><span class="btn-icon" aria-hidden="true">🗑️</span> {{i18n $.Lang "settings.delete"}}</button>
+        </span>
       </form>
     </li>
     {{end}}
@@ -116,14 +99,16 @@
     <input type="hidden" name="section" value="label">
     <input type="hidden" name="kind" value="label">
     <input type="hidden" name="action" value="add">
-    <input type="text" name="name" placeholder="Neues Label" aria-label="Neues Label" data-testid="label-new-name">
-    <input type="color" name="color" value="#888888" aria-label="Label-Farbe">
-    <button type="submit" class="btn small primary" data-testid="label-add">Hinzufügen</button>
+    <input type="text" name="name" placeholder="{{i18n .Lang "settings.newLabel"}}" aria-label="{{i18n .Lang "settings.newLabel"}}" data-testid="label-new-name">
+    <input type="color" name="color" value="#888888" aria-label="{{i18n .Lang "settings.labels"}}">
+    <span class="row-actions">
+      <button type="submit" class="btn small primary" data-testid="label-add"><span class="btn-icon" aria-hidden="true">➕</span> {{i18n $.Lang "settings.add"}}</button>
+    </span>
   </form>
 </section>
 
 <section class="settings-section" data-testid="settings-modules">
-  <h2>Module</h2>
+  <h2>{{i18n .Lang "settings.modules"}}</h2>
   <ul class="meta-list">
     {{range .Board.Modules}}
     <li data-testid="module-row-{{.ID}}">
@@ -131,9 +116,11 @@
         <input type="hidden" name="section" value="module">
         <input type="hidden" name="kind" value="module">
         <input type="hidden" name="id" value="{{.ID}}">
-        <input type="text" name="name" value="{{.Name}}" aria-label="Modul-Name" data-testid="module-name-{{.ID}}">
-        <button type="submit" name="action" value="update" class="btn small" data-testid="module-update-{{.ID}}">Speichern</button>
-        <button type="submit" name="action" value="delete" class="btn small danger" data-testid="module-delete-{{.ID}}">Löschen</button>
+        <input type="text" name="name" value="{{.Name}}" aria-label="{{i18n $.Lang "settings.modules"}}" data-testid="module-name-{{.ID}}">
+        <span class="row-actions">
+          <button type="submit" name="action" value="update" class="btn small" data-testid="module-update-{{.ID}}"><span class="btn-icon" aria-hidden="true">💾</span> {{i18n $.Lang "settings.save"}}</button>
+          <button type="submit" name="action" value="delete" class="btn small danger" data-testid="module-delete-{{.ID}}"><span class="btn-icon" aria-hidden="true">🗑️</span> {{i18n $.Lang "settings.delete"}}</button>
+        </span>
       </form>
     </li>
     {{end}}
@@ -142,13 +129,15 @@
     <input type="hidden" name="section" value="module">
     <input type="hidden" name="kind" value="module">
     <input type="hidden" name="action" value="add">
-    <input type="text" name="name" placeholder="Neues Modul" aria-label="Neues Modul" data-testid="module-new-name">
-    <button type="submit" class="btn small primary" data-testid="module-add">Hinzufügen</button>
+    <input type="text" name="name" placeholder="{{i18n .Lang "settings.newModule"}}" aria-label="{{i18n .Lang "settings.newModule"}}" data-testid="module-new-name">
+    <span class="row-actions">
+      <button type="submit" class="btn small primary" data-testid="module-add"><span class="btn-icon" aria-hidden="true">➕</span> {{i18n $.Lang "settings.add"}}</button>
+    </span>
   </form>
 </section>
 
 <section class="settings-section" data-testid="settings-priorities">
-  <h2>Prioritäten</h2>
+  <h2>{{i18n .Lang "settings.priorities"}}</h2>
   <ul class="meta-list">
     {{range $i, $p := .Board.Priorities}}
     <li data-testid="priority-row-{{$p.ID}}">
@@ -156,15 +145,17 @@
         <input type="hidden" name="section" value="priority">
         <input type="hidden" name="kind" value="priority">
         <input type="hidden" name="id" value="{{$p.ID}}">
-        <input type="text" name="name" value="{{$p.Name}}" aria-label="Prioritäts-Name" data-testid="priority-name-{{$p.ID}}">
-        <input type="color" name="color" value="{{$p.Color}}" aria-label="Prioritäts-Farbe" data-testid="priority-color-{{$p.ID}}">
-        <button type="submit" name="action" value="update" class="btn small" data-testid="priority-update-{{$p.ID}}">Speichern</button>
-        {{if gt $i 0}}
-        <button type="submit" name="action" value="reorder" class="btn small ghost" aria-label="Nach oben"
-                onclick="document.getElementById('prio-pos-{{$p.ID}}').value='{{sub $i 1}}'" data-testid="priority-up-{{$p.ID}}">↑</button>
-        <input type="hidden" id="prio-pos-{{$p.ID}}" name="position" value="0">
-        {{end}}
-        <button type="submit" name="action" value="delete" class="btn small danger" data-testid="priority-delete-{{$p.ID}}">Löschen</button>
+        <input type="text" name="name" value="{{$p.Name}}" aria-label="{{i18n $.Lang "settings.priorities"}}" data-testid="priority-name-{{$p.ID}}">
+        <input type="color" name="color" value="{{$p.Color}}" aria-label="{{i18n $.Lang "settings.priorities"}}" data-testid="priority-color-{{$p.ID}}">
+        <span class="row-actions">
+          <button type="submit" name="action" value="update" class="btn small" data-testid="priority-update-{{$p.ID}}"><span class="btn-icon" aria-hidden="true">💾</span> {{i18n $.Lang "settings.save"}}</button>
+          {{if gt $i 0}}
+          <button type="submit" name="action" value="reorder" class="btn small ghost" aria-label="{{i18n $.Lang "settings.up"}}"
+                  onclick="document.getElementById('prio-pos-{{$p.ID}}').value='{{sub $i 1}}'" data-testid="priority-up-{{$p.ID}}">↑</button>
+          <input type="hidden" id="prio-pos-{{$p.ID}}" name="position" value="0">
+          {{end}}
+          <button type="submit" name="action" value="delete" class="btn small danger" data-testid="priority-delete-{{$p.ID}}"><span class="btn-icon" aria-hidden="true">🗑️</span> {{i18n $.Lang "settings.delete"}}</button>
+        </span>
       </form>
     </li>
     {{end}}
@@ -173,36 +164,39 @@
     <input type="hidden" name="section" value="priority">
     <input type="hidden" name="kind" value="priority">
     <input type="hidden" name="action" value="add">
-    <input type="text" name="name" placeholder="Neue Priorität" aria-label="Neue Priorität" data-testid="priority-new-name">
-    <input type="color" name="color" value="#888888" aria-label="Prioritäts-Farbe">
-    <button type="submit" class="btn small primary" data-testid="priority-add">Hinzufügen</button>
+    <input type="text" name="name" placeholder="{{i18n .Lang "settings.newPriority"}}" aria-label="{{i18n .Lang "settings.newPriority"}}" data-testid="priority-new-name">
+    <input type="color" name="color" value="#888888" aria-label="{{i18n .Lang "settings.priorities"}}">
+    <span class="row-actions">
+      <button type="submit" class="btn small primary" data-testid="priority-add"><span class="btn-icon" aria-hidden="true">➕</span> {{i18n $.Lang "settings.add"}}</button>
+    </span>
   </form>
 </section>
 
 <section class="settings-section danger-zone" data-testid="settings-danger">
-  <h2>Gefahrenzone</h2>
-  <p class="muted">Löscht das Projekt „{{.Board.Project.Name}}“ ({{.Board.Project.Key}}) mit allen Lanes, Labels, Modulen, Prioritäten und Tasks.</p>
-  <div class="dialog-actions" style="justify-content: flex-start;">
+  <h2>{{i18n .Lang "settings.danger"}}</h2>
+  <p class="muted">{{i18n .Lang "settings.dangerHint"}}</p>
+  <div class="form-actions">
     <form method="post" action="/projects/{{.Board.Project.ID}}/archive" hx-post="/projects/{{.Board.Project.ID}}/archive" hx-swap="none">
       <input type="hidden" name="archived" value="{{if .Board.Project.Archived}}0{{else}}1{{end}}">
       <button type="submit" class="btn" data-testid="archive-project-toggle">
-        {{if .Board.Project.Archived}}↩ Wiederherstellen{{else}}📦 Archivieren{{end}}
+        <span class="btn-icon" aria-hidden="true">{{if .Board.Project.Archived}}↩{{else}}📦{{end}}</span>
+        {{if .Board.Project.Archived}}{{i18n $.Lang "settings.restore"}}{{else}}{{i18n $.Lang "settings.archive"}}{{end}}
       </button>
     </form>
     <button class="btn danger" type="button" data-testid="delete-project-open"
-            onclick="document.getElementById('delete-project-dialog').showModal()">Projekt löschen</button>
+            onclick="document.getElementById('delete-project-dialog').showModal()"><span class="btn-icon" aria-hidden="true">🗑️</span> {{i18n .Lang "settings.deleteProject"}}</button>
   </div>
 </section>
 
 <dialog id="delete-project-dialog" data-testid="delete-project-dialog" aria-labelledby="delete-project-title">
   <form hx-post="/projects/{{.Board.Project.ID}}/delete" hx-swap="none">
-    <h2 id="delete-project-title">Projekt löschen</h2>
-    <p class="muted">Tippe zur Bestätigung den Namen ein: <strong>{{.Board.Project.Name}}</strong></p>
+    <h2 id="delete-project-title">{{i18n .Lang "settings.deleteProject"}}</h2>
+    <p class="muted">{{i18n .Lang "settings.deleteConfirm"}}: <strong>{{.Board.Project.Name}}</strong></p>
     <input type="text" data-testid="delete-project-name" data-expected="{{.Board.Project.Name}}"
            placeholder="{{.Board.Project.Name}}" autocomplete="off">
     <div class="dialog-actions">
-      <button type="button" class="btn ghost" onclick="document.getElementById('delete-project-dialog').close()">Abbrechen</button>
-      <button type="submit" class="btn danger" id="delete-project-confirm" data-testid="delete-project-confirm" disabled>Löschen</button>
+      <button type="button" class="btn ghost" onclick="document.getElementById('delete-project-dialog').close()"><span class="btn-icon" aria-hidden="true">✕</span> {{i18n .Lang "dialog.cancel"}}</button>
+      <button type="submit" class="btn danger" id="delete-project-confirm" data-testid="delete-project-confirm" disabled><span class="btn-icon" aria-hidden="true">🗑️</span> {{i18n .Lang "settings.delete"}}</button>
     </div>
   </form>
 </dialog>

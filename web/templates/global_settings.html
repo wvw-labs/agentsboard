@@ -1,5 +1,21 @@
+<section class="settings-section" data-testid="settings-global-language">
+  <h2>{{i18n .Lang "settings.language"}}</h2>
+  <form method="post" action="/settings" hx-post="/settings" hx-swap="none" class="meta-row">
+    <input type="hidden" name="section" value="language">
+    <label class="filter-check">
+      <input type="radio" name="name" value="de" {{if eq .Global.Language "de"}}checked{{end}} data-testid="global-lang-de"> {{i18n .Lang "settings.languageDe"}}
+    </label>
+    <label class="filter-check">
+      <input type="radio" name="name" value="en" {{if eq .Global.Language "en"}}checked{{end}} data-testid="global-lang-en"> {{i18n .Lang "settings.languageEn"}}
+    </label>
+    <span class="row-actions">
+      <button type="submit" class="btn small primary" data-testid="global-language-save"><span class="btn-icon" aria-hidden="true">💾</span> {{i18n .Lang "settings.save"}}</button>
+    </span>
+  </form>
+</section>
+
 <section class="settings-section" data-testid="settings-global-owners">
-  <h2>Owner (global)</h2>
+  <h2>{{i18n .Lang "settings.globalOwners"}}</h2>
   <ul class="meta-list">
     {{range .Global.Owners}}
     <li data-testid="global-owner-row-{{.}}">
@@ -7,23 +23,27 @@
         <input type="hidden" name="section" value="owners">
         <input type="hidden" name="name" value="{{.}}">
         <span class="owner-chip">{{.}}</span>
-        <button type="submit" name="action" value="delete" class="btn small danger" data-testid="global-owner-delete-{{.}}">Entfernen</button>
+        <span class="row-actions">
+          <button type="submit" name="action" value="delete" class="btn small danger" data-testid="global-owner-delete-{{.}}"><span class="btn-icon" aria-hidden="true">🗑️</span> {{i18n $.Lang "settings.remove"}}</button>
+        </span>
       </form>
     </li>
     {{else}}
-    <li class="muted">Noch keine Owner.</li>
+    <li class="muted">{{i18n $.Lang "settings.noOwners"}}</li>
     {{end}}
   </ul>
   <form method="post" action="/settings" hx-post="/settings" hx-swap="none" class="meta-row">
     <input type="hidden" name="section" value="owners">
     <input type="hidden" name="action" value="add">
-    <input type="text" name="name" placeholder="Neuer Owner" aria-label="Neuer Owner" data-testid="global-owner-new">
-    <button type="submit" class="btn small primary" data-testid="global-owner-add">Hinzufügen</button>
+    <input type="text" name="name" placeholder="{{i18n .Lang "settings.newOwner"}}" aria-label="{{i18n .Lang "settings.newOwner"}}" data-testid="global-owner-new">
+    <span class="row-actions">
+      <button type="submit" class="btn small primary" data-testid="global-owner-add"><span class="btn-icon" aria-hidden="true">➕</span> {{i18n $.Lang "settings.add"}}</button>
+    </span>
   </form>
 </section>
 
 <section class="settings-section" data-testid="settings-global-lanes">
-  <h2>Defaults für neue Projekte — Lanes</h2>
+  <h2>{{i18n .Lang "settings.defaults"}} — {{i18n .Lang "settings.lanes"}}</h2>
   <ul class="meta-list">
     {{range .Global.Lanes}}
     <li>
@@ -31,8 +51,10 @@
         <input type="hidden" name="section" value="lanes">
         <input type="hidden" name="name" value="{{.Name}}">
         <span>{{.Name}}</span>
-        {{if .IsDone}}<span class="muted">(erledigt)</span>{{end}}
-        <button type="submit" name="action" value="delete" class="btn small danger">Entfernen</button>
+        {{if .IsDone}}<span class="muted">({{i18n $.Lang "settings.done"}})</span>{{end}}
+        <span class="row-actions">
+          <button type="submit" name="action" value="delete" class="btn small danger"><span class="btn-icon" aria-hidden="true">🗑️</span> {{i18n $.Lang "settings.remove"}}</button>
+        </span>
       </form>
     </li>
     {{end}}
@@ -40,14 +62,16 @@
   <form method="post" action="/settings" hx-post="/settings" hx-swap="none" class="meta-row">
     <input type="hidden" name="section" value="lanes">
     <input type="hidden" name="action" value="add">
-    <input type="text" name="name" placeholder="Neue Lane" aria-label="Neue Lane" data-testid="global-lane-new">
-    <label class="filter-check"><input type="checkbox" name="is_done" value="1"> erledigt</label>
-    <button type="submit" class="btn small primary">Hinzufügen</button>
+    <input type="text" name="name" placeholder="{{i18n $.Lang "settings.newLane"}}" aria-label="{{i18n $.Lang "settings.newLane"}}" data-testid="global-lane-new">
+    <label class="filter-check"><input type="checkbox" name="is_done" value="1"> {{i18n $.Lang "settings.done"}}</label>
+    <span class="row-actions">
+      <button type="submit" class="btn small primary"><span class="btn-icon" aria-hidden="true">➕</span> {{i18n $.Lang "settings.add"}}</button>
+    </span>
   </form>
 </section>
 
 <section class="settings-section" data-testid="settings-global-labels">
-  <h2>Defaults — Labels</h2>
+  <h2>{{i18n .Lang "settings.defaults"}} — {{i18n .Lang "settings.labels"}}</h2>
   <ul class="meta-list">
     {{range .Global.Labels}}
     <li>
@@ -55,7 +79,9 @@
         <input type="hidden" name="section" value="labels">
         <input type="hidden" name="name" value="{{.Name}}">
         <span class="badge" style="background: {{.Color}}">{{.Name}}</span>
-        <button type="submit" name="action" value="delete" class="btn small danger">Entfernen</button>
+        <span class="row-actions">
+          <button type="submit" name="action" value="delete" class="btn small danger"><span class="btn-icon" aria-hidden="true">🗑️</span> {{i18n $.Lang "settings.remove"}}</button>
+        </span>
       </form>
     </li>
     {{end}}
@@ -63,14 +89,16 @@
   <form method="post" action="/settings" hx-post="/settings" hx-swap="none" class="meta-row">
     <input type="hidden" name="section" value="labels">
     <input type="hidden" name="action" value="add">
-    <input type="text" name="name" placeholder="Neues Label" aria-label="Neues Label" data-testid="global-label-new">
-    <input type="color" name="color" value="#888888" aria-label="Label-Farbe">
-    <button type="submit" class="btn small primary">Hinzufügen</button>
+    <input type="text" name="name" placeholder="{{i18n $.Lang "settings.newLabel"}}" aria-label="{{i18n $.Lang "settings.newLabel"}}" data-testid="global-label-new">
+    <input type="color" name="color" value="#888888" aria-label="{{i18n $.Lang "settings.labels"}}">
+    <span class="row-actions">
+      <button type="submit" class="btn small primary"><span class="btn-icon" aria-hidden="true">➕</span> {{i18n $.Lang "settings.add"}}</button>
+    </span>
   </form>
 </section>
 
 <section class="settings-section" data-testid="settings-global-modules">
-  <h2>Defaults — Module</h2>
+  <h2>{{i18n .Lang "settings.defaults"}} — {{i18n .Lang "settings.modules"}}</h2>
   <ul class="meta-list">
     {{range .Global.Modules}}
     <li>
@@ -78,7 +106,9 @@
         <input type="hidden" name="section" value="modules">
         <input type="hidden" name="name" value="{{.}}">
         <span>{{.}}</span>
-        <button type="submit" name="action" value="delete" class="btn small danger">Entfernen</button>
+        <span class="row-actions">
+          <button type="submit" name="action" value="delete" class="btn small danger"><span class="btn-icon" aria-hidden="true">🗑️</span> {{i18n $.Lang "settings.remove"}}</button>
+        </span>
       </form>
     </li>
     {{end}}
@@ -86,13 +116,15 @@
   <form method="post" action="/settings" hx-post="/settings" hx-swap="none" class="meta-row">
     <input type="hidden" name="section" value="modules">
     <input type="hidden" name="action" value="add">
-    <input type="text" name="name" placeholder="Neues Modul" aria-label="Neues Modul" data-testid="global-module-new">
-    <button type="submit" class="btn small primary">Hinzufügen</button>
+    <input type="text" name="name" placeholder="{{i18n $.Lang "settings.newModule"}}" aria-label="{{i18n $.Lang "settings.newModule"}}" data-testid="global-module-new">
+    <span class="row-actions">
+      <button type="submit" class="btn small primary"><span class="btn-icon" aria-hidden="true">➕</span> {{i18n $.Lang "settings.add"}}</button>
+    </span>
   </form>
 </section>
 
 <section class="settings-section" data-testid="settings-global-priorities">
-  <h2>Defaults — Prioritäten</h2>
+  <h2>{{i18n .Lang "settings.defaults"}} — {{i18n .Lang "settings.priorities"}}</h2>
   <ul class="meta-list">
     {{range .Global.Priorities}}
     <li>
@@ -100,7 +132,9 @@
         <input type="hidden" name="section" value="priorities">
         <input type="hidden" name="name" value="{{.Name}}">
         <span class="badge prio" style="border-color: {{.Color}}">{{.Name}}</span>
-        <button type="submit" name="action" value="delete" class="btn small danger">Entfernen</button>
+        <span class="row-actions">
+          <button type="submit" name="action" value="delete" class="btn small danger"><span class="btn-icon" aria-hidden="true">🗑️</span> {{i18n $.Lang "settings.remove"}}</button>
+        </span>
       </form>
     </li>
     {{end}}
@@ -108,8 +142,10 @@
   <form method="post" action="/settings" hx-post="/settings" hx-swap="none" class="meta-row">
     <input type="hidden" name="section" value="priorities">
     <input type="hidden" name="action" value="add">
-    <input type="text" name="name" placeholder="Neue Priorität" aria-label="Neue Priorität" data-testid="global-priority-new">
-    <input type="color" name="color" value="#888888" aria-label="Prioritäts-Farbe">
-    <button type="submit" class="btn small primary">Hinzufügen</button>
+    <input type="text" name="name" placeholder="{{i18n $.Lang "settings.newPriority"}}" aria-label="{{i18n $.Lang "settings.newPriority"}}" data-testid="global-priority-new">
+    <input type="color" name="color" value="#888888" aria-label="{{i18n $.Lang "settings.priorities"}}">
+    <span class="row-actions">
+      <button type="submit" class="btn small primary"><span class="btn-icon" aria-hidden="true">➕</span> {{i18n $.Lang "settings.add"}}</button>
+    </span>
   </form>
 </section>
