@@ -14,6 +14,14 @@ können.
 
 ![Dashboard (EN)](docs/screenshots/dashboard-en.png)
 
+## Gebaut von einer KI
+
+Das komplette AgentsBoard — Backend, Web-UI, MCP-Server, Tests und diese
+Dokumentation — wurde von der KI **„Qwen4 35B A3B"** erstellt: Architektur,
+Code, i18n, SSE-Live-Updates, Fix-Lane-Workflow, Test-Suiten (Go + Playwright-E2E)
+und Screenshots. Ein Mensch hat nur die Anforderungen gestellt und das
+Ergebnis abgenommen.
+
 ## Features
 
 - **Kanban-Board** mit fixem Workflow (Offen → In Bearbeitung → Review →
