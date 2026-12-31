@@ -348,7 +348,6 @@ type taskFormData struct {
 	Description string
 	Result      string
 	Owner       string
-	AgentReport string
 	LabelID     int64
 	ModuleID    int64
 	PriorityID  int64
@@ -384,8 +383,7 @@ func (s *Server) editTask(w http.ResponseWriter, r *http.Request) {
 	fd := taskFormData{
 		ProjectID: b.Project.ID, LaneID: t.LaneID, TaskID: t.ID,
 		Description: t.Description, Result: t.Result, Owner: t.Owner,
-		AgentReport: t.AgentReport,
-		DueDate:     dateStr(t.DueDate),
+		DueDate: dateStr(t.DueDate),
 	}
 	if t.LabelID != nil {
 		fd.LabelID = *t.LabelID

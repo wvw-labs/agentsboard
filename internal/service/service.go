@@ -55,7 +55,6 @@ type Project struct {
 	Progress       float64   `json:"progress"` // 0..1
 	Archived       bool      `json:"archived"`
 	LastActivity   time.Time `json:"last_activity"`
-	AgentReport    string    `json:"agent_report"`
 }
 
 type Lane struct {
@@ -100,7 +99,6 @@ type Task struct {
 	Description   string     `json:"description"`
 	Result        string     `json:"result"`
 	Owner         string     `json:"owner"`
-	AgentReport   string     `json:"agent_report"`
 	LabelID       *int64     `json:"label_id"`
 	LabelName     string     `json:"label_name"`
 	LabelColor    string     `json:"label_color"`
@@ -316,7 +314,7 @@ func resolveTaskRef(ctx context.Context, tx db.TxIface, ref string) (*Task, erro
 const taskSelectSQL = `SELECT t.id, t.project_id, t.number, t.lane_id, l.name, l.is_done, t.position,
 	t.description, t.owner, t.label_id, COALESCE(lb.name,''), COALESCE(lb.color,''),
 	t.module_id, COALESCE(m.name,''), t.priority_id, COALESCE(pr.name,''), COALESCE(pr.color,''),
-	t.due_date, t.created_at, t.updated_at, (p.key || '-' || t.number) AS key, t.agent_report, t.result
+	t.due_date, t.created_at, t.updated_at, (p.key || '-' || t.number) AS key, t.result
 	FROM tasks t
 	JOIN projects p ON p.id = t.project_id
 	JOIN lanes l ON l.id = t.lane_id
@@ -332,7 +330,7 @@ func scanTask(row dbQuery) (*Task, error) {
 	err := row.Scan(&t.ID, &t.ProjectID, &t.Number, &t.LaneID, &t.LaneName, &isDone, &t.Position,
 		&t.Description, &t.Owner, &labelID, &t.LabelName, &t.LabelColor,
 		&moduleID, &t.ModuleName, &priorityID, &t.PriorityName, &t.PriorityColor,
-		&due, &created, &updated, &t.Key, &t.AgentReport, &t.Result)
+		&due, &created, &updated, &t.Key, &t.Result)
 	if err != nil {
 		return nil, err
 	}

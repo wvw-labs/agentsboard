@@ -159,6 +159,8 @@ var migrations = []string{
 	);`,
 	`ALTER TABLE tasks ADD COLUMN agent_report TEXT NOT NULL DEFAULT '';`,
 	`ALTER TABLE tasks ADD COLUMN result TEXT NOT NULL DEFAULT '';`,
+	// agent_report ist Geschichte: ein Task hat genau einen Owner, basta.
+	`ALTER TABLE tasks DROP COLUMN agent_report;`,
 }
 
 func (d *DB) migrate(ctx context.Context) error {

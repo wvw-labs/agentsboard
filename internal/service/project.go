@@ -921,25 +921,6 @@ func (s *Service) TasksByOwner(ctx context.Context, owner, projectRef string, li
 	return s.SearchTasks(ctx, TaskFilter{Owner: owner, ProjectRef: projectRef, Limit: limit})
 }
 
-// ReportTaskDone marks a task as reported done by the given agent.
-func (s *Service) ReportTaskDone(ctx context.Context, ref, agent string) (*Task, error) {
-	var out *Task
-	err := s.db.Tx(ctx, func(tx db.TxIface) error {
-		t, err := resolveTaskRef(ctx, tx, ref)
-		if err != nil {
-			return err
-		}
-		now := fmtTime(time.Now())
-		if _, err := tx.ExecContext(ctx, `UPDATE tasks SET agent_report = ?, updated_at = ? WHERE id = ?`, agent, now, t.ID); err != nil {
-			return err
-		}
-		s.touchActivity(ctx, tx, t.ProjectID)
-		out, err = resolveTaskRef(ctx, tx, ref)
-		return err
-	})
-	return out, err
-}
-
 // CountProjects returns the number of projects.
 func (s *Service) CountProjects(ctx context.Context) (int, error) {
 	var n int

@@ -5,7 +5,6 @@
         hx-target="#modal-slot" hx-swap="outerHTML">
     <h2 id="task-dialog-title" data-testid="task-dialog-title">{{if .FormData.TaskID}}{{i18n .Lang "modal.edit"}}{{else}}{{i18n .Lang "modal.new"}}{{end}}</h2>
     {{if .FormErr}}<p class="error-banner" role="alert" data-testid="task-form-error">{{.FormErr}}</p>{{end}}
-    {{if .FormData.AgentReport}}<p class="agent-report-info" data-testid="task-agent-report-info">✓ {{i18n .Lang "modal.agentReport"}}: <strong>{{.FormData.AgentReport}}</strong></p>{{end}}
     <label for="task-description">{{i18n .Lang "modal.description"}}</label>
     <textarea id="task-description" name="description" required rows="3"
               data-testid="task-description">{{.FormData.Description}}</textarea>

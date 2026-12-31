@@ -203,7 +203,7 @@ func TestSettings(t *testing.T) {
 	svc.CreateProject(ctx, "Settings Web", "")
 
 	res := do(t, ts, "GET", "/projects/1/settings", nil, nil)
-	if res.StatusCode != 200 || !strings.Contains(mustBody(t, res), "settings-lanes") {
+	if res.StatusCode != 200 || !strings.Contains(mustBody(t, res), "settings-project") {
 		t.Fatalf("settings: %d", res.StatusCode)
 	}
 	// Fix 5 Lanes: Backlog zuerst, alle fix

@@ -27,11 +27,9 @@ test('Projekt anlegen und Defaults sehen', async ({ cleanPage: page }) => {
   for (const name of ['Backlog', 'Offen', 'In Bearbeitung', 'Review', 'Abgeschlossen']) {
     await expect(page.locator('.lane', { has: page.getByRole('heading', { name: new RegExp('^' + name) }) }).first()).toBeVisible();
   }
-  // Einstellungen zeigen alle Defaults (fix, read-only)
+  // Einstellungen: keine Lane-Sektion mehr (Lanes sind fix)
   await page.getByTestId('open-settings').click();
-  await expect(page.getByTestId('settings-lanes')).toBeVisible();
-  const laneRows = page.locator('[data-testid="settings-lanes"] li');
-  await expect(laneRows).toHaveCount(5);
+  await expect(page.getByTestId('settings-lanes')).toHaveCount(0);
   await expect(page.locator('[data-testid="settings-labels"] li')).toHaveCount(4);
   await expect(page.locator('[data-testid="settings-modules"] li')).toHaveCount(3);
   await expect(page.locator('[data-testid="settings-priorities"] li')).toHaveCount(5);
@@ -221,11 +219,8 @@ test('Einstellungen: alles bearbeiten', async ({ cleanPage: page }) => {
   await page.getByTestId('settings-project-save').click();
   await expect(page.getByRole('heading', { name: /Settings E2E Umbenannt/ })).toBeVisible();
 
-  // Lanes sind fix: Backlog + 4 Workflow-Lanes, read-only, keine Actions
-  await expect(page.locator('[data-testid="settings-lanes"] li')).toHaveCount(5);
-  await expect(page.locator('[data-testid="settings-lanes"] li').first()).toContainText('Backlog');
-  await expect(page.locator('[data-testid="settings-lanes"] li').last()).toContainText('Abgeschlossen');
-  await expect(page.locator('[data-testid="settings-lanes"] li').first()).toContainText('🔒');
+  // Lane-Sektion gibt es in den Settings nicht mehr (Lanes sind fix)
+  await expect(page.getByTestId('settings-lanes')).toHaveCount(0);
 
   // Label hinzufügen + umbenennen + löschen
   await page.getByTestId('label-new-name').fill('security');

@@ -32,20 +32,6 @@
   </form>
 </section>
 
-<section class="settings-section" data-testid="settings-lanes">
-  <h2>{{i18n .Lang "settings.lanes"}}</h2>
-  <p class="muted" data-testid="settings-lanes-hint">{{i18n .Lang "settings.lanesFixed"}}</p>
-  <ul class="meta-list">
-    {{range .Board.Lanes}}
-    <li class="lane-row" data-testid="lane-row-{{.ID}}">
-      <span class="lane-lock" title="{{i18n $.Lang "settings.fixedLane"}}">🔒</span>
-      <span data-testid="lane-name-{{.ID}}">{{.Name}}</span>
-      {{if .IsDone}}<span class="muted">({{i18n $.Lang "settings.done"}})</span>{{end}}
-    </li>
-    {{end}}
-  </ul>
-</section>
-
 <section class="settings-section" data-testid="settings-labels">
   <h2>{{i18n .Lang "settings.labels"}}</h2>
   <ul class="meta-list">

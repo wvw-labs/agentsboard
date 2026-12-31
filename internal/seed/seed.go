@@ -87,9 +87,6 @@ func Run(ctx context.Context, svc *service.Service) error {
 	if err := svc.ArchiveProject(ctx, "LEGACY", true); err != nil {
 		return err
 	}
-	if _, err := svc.ReportTaskDone(ctx, "MOBILE-2", "dave"); err != nil {
-		return err
-	}
 	fmt.Println("seeded demo data")
 	return nil
 }

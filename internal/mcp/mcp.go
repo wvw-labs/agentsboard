@@ -38,7 +38,6 @@ func NewServer(svc *service.Service) *sdk.Server {
 	sdk.AddTool(s, &sdk.Tool{Name: "archive_project", Description: "Archiviert oder stellt ein Projekt wieder her (Superadmin)."}, reg.archiveProject)
 	sdk.AddTool(s, &sdk.Tool{Name: "agent_get_tasks", Description: "AGENT: Liefert die Aufträge eines Owners. agent ist Pflicht. project/lane/limit optional."}, reg.agentGetTasks)
 	sdk.AddTool(s, &sdk.Tool{Name: "agent_get_task", Description: "AGENT: Liefert einen Task (per ID oder KEY-n). agent ist Pflicht."}, reg.agentGetTask)
-	sdk.AddTool(s, &sdk.Tool{Name: "agent_report_done", Description: "AGENT: Meldet, dass ein Task bearbeitet wurde (setzt agent_report). Das Verschieben der Lane obliegt dem Superadmin. agent ist Pflicht."}, reg.agentReportDone)
 	sdk.AddTool(s, &sdk.Tool{Name: "set_agent", Description: "Legt fest, als welcher Owner (Agent) der MCP-Client unterwegs ist. Bei stdio gilt das für die Verbindung, bei HTTP prozessweit; alternativ kann agent auch pro Tool-Aufruf mitgegeben werden."}, reg.setAgent)
 	sdk.AddTool(s, &sdk.Tool{Name: "get_tasks", Description: "Liefert Tasks eines Owners (Agent). agent optional (sonst der aktuell gesetzte Agent), project optional (Key), limit optional."}, reg.getTasks)
 	sdk.AddTool(s, &sdk.Tool{Name: "get_global_settings", Description: "Liefert die globalen Einstellungen: Owner-Liste und Defaults (Lanes/Labels/Module/Prioritäten) für neue Projekte."}, reg.getGlobalSettings)
@@ -544,22 +543,6 @@ func (r *registry) agentGetTask(ctx context.Context, _ *sdk.CallToolRequest, in 
 		return nil, nil, fmt.Errorf("agent ist Pflicht")
 	}
 	t, err := r.svc.GetTask(ctx, in.Task)
-	if err != nil {
-		return nil, nil, err
-	}
-	return nil, t, nil
-}
-
-type agentReportDoneIn struct {
-	Agent string `json:"agent" jsonschema:"Owner-Name, Pflicht"`
-	Task  string `json:"task" jsonschema:"Task-ID oder KEY-n"`
-}
-
-func (r *registry) agentReportDone(ctx context.Context, _ *sdk.CallToolRequest, in agentReportDoneIn) (*sdk.CallToolResult, any, error) {
-	if in.Agent == "" {
-		return nil, nil, fmt.Errorf("agent ist Pflicht")
-	}
-	t, err := r.svc.ReportTaskDone(ctx, in.Task, in.Agent)
 	if err != nil {
 		return nil, nil, err
 	}

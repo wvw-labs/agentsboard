@@ -71,7 +71,6 @@
         <p class="card-desc">{{.Description}}</p>
         <div class="card-meta">
           {{if .Owner}}<span class="owner" data-testid="task-owner-{{.ID}}">{{.Owner}}</span>{{end}}
-          {{if .AgentReport}}<span class="agent-report-badge" title="{{i18n $.Lang "modal.agentReport"}}: {{.AgentReport}}" data-testid="task-agent-report-{{.ID}}">✓ {{i18n $.Lang "card.agentReport"}}: {{.AgentReport}}</span>{{end}}
           {{if .Result}}<span class="result-indicator" title="{{i18n $.Lang "modal.result"}}" data-testid="task-result-{{.ID}}">📄</span>{{end}}
           {{if .ModuleID}}<span class="module-tag">{{.ModuleName}}</span>{{end}}
           {{if .DueDate}}<span class="due {{if .Overdue}}overdue{{end}}">{{dateUI .DueDate}}</span>{{end}}

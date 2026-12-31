@@ -32,8 +32,7 @@ Ergebnis abgenommen.
   ob per UI oder per MCP-Agent — aktualisiert offene Boards sofort
   (EventSource + 5s-Polling-Fallback).
 - **MCP-Server** für LLM-Agents: Tasks anlegen/ändern/verschieben, eigene
-  Agent-Rolle (`set_agent`), erledigt melden (`agent_report_done` →
-  `agent_report` wird am Task sichtbar).
+  Agent-Rolle (`set_agent`).
 - **Task-Felder**: Beschreibung (255), Owner, Label, Modul, Priorität,
   Fälligkeit, Lane/Status und **Result** (Freitext-Textarea fürs Ergebnis).
 - **Mehrsprachig**: Deutsch/Englisch, umschaltbar in den globalen Settings
@@ -163,8 +162,7 @@ Felder bleiben unverändert, `""` leert sie; inkl. `result`), `move_task`,
 `update_global_settings` (Sektionen owners/lanes/labels/modules/priorities/
 sprache via `language`).
 
-**Agent:** `set_agent`, `get_tasks`, `agent_get_task`, `agent_report_done`
-(setzt `agent_report`; die Lane verschiebt der Superadmin).
+**Agent:** `set_agent`, `get_tasks`, `agent_get_task`.
 
 Tasks sind immer über ID **oder** `KEY-n` (z.B. `KAN-3`) ansprechbar.
 Fixe Lanes (Backlog + Offen/In Bearbeitung/Review/Abgeschlossen) können nicht
