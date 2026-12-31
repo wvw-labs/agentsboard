@@ -182,9 +182,22 @@ function switchLanguage(lang) {
 // --- Agent-URL in Clipboard kopieren ---
 function copyAgentURL(name) {
   var url = location.origin + "/mcp?agent=" + encodeURIComponent(name);
-  navigator.clipboard.writeText(url).then(function () {
-    showToast("URL kopiert: " + url);
-  });
+  function done() { showToast("URL kopiert: " + url); }
+  if (navigator.clipboard && window.isSecureContext) {
+    navigator.clipboard.writeText(url).then(done, fallback);
+  } else {
+    fallback();
+  }
+  function fallback() {
+    var ta = document.createElement("textarea");
+    ta.value = url;
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand("copy"); done(); } catch (e) { showToast(url); }
+    document.body.removeChild(ta);
+  }
 }
 
 // --- Owner-Löschen mit Reassign-Modal ---
@@ -199,11 +212,13 @@ function openOwnerDelete(scope, name) {
   var form = document.getElementById("owner-delete-form");
   form.querySelectorAll('input[name="owner"]').forEach(function (el) { el.remove(); });
   if (scope === "project") {
-    document.querySelectorAll('[data-testid^="project-owner-"]:checked').forEach(function (cb) {
+    document.querySelectorAll('[data-testid^="project-agent-row-"]').forEach(function (row) {
+      var chip = row.querySelector(".owner-chip");
+      if (!chip) return;
       var hidden = document.createElement("input");
       hidden.type = "hidden";
       hidden.name = "owner";
-      hidden.value = cb.value;
+      hidden.value = chip.textContent.trim();
       form.appendChild(hidden);
     });
     form.action = "/projects/" + (pidMatch ? pidMatch[1] : "") + "/settings";

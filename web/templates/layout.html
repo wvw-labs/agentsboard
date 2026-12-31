@@ -14,9 +14,8 @@
 <body>
 <header class="topbar">
   <a class="brand" href="/">📋 AgentsBoard</a>
-  <nav class="topnav">
-    <a href="/settings" class="btn ghost small" data-testid="global-settings-link"><span class="btn-icon" aria-hidden="true">⚙️</span> {{i18n .Lang "nav.global"}}</a>
-  </nav>
+
+  <a href="/settings" class="btn ghost icon-only" data-testid="global-settings-link" title="{{i18n .Lang "nav.global"}}"><span class="btn-icon" aria-hidden="true">⚙️</span></a>
   <select id="lang-switch" class="lang-switch" aria-label="{{i18n .Lang "settings.language"}}" data-testid="lang-switch" onchange="switchLanguage(this.value)">
     <option value="de" {{if eq .Lang "de"}}selected{{end}}>DE</option>
     <option value="en" {{if eq .Lang "en"}}selected{{end}}>EN</option>

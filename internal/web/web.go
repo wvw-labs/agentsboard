@@ -549,6 +549,15 @@ func (s *Server) updateSettings(w http.ResponseWriter, r *http.Request) {
 		}
 	case "owners":
 		owners := r.Form["owner"]
+		if form("action") == "add_one" && form("name") != "" {
+			cur, oerr := s.svc.ProjectOwners(r.Context(), parseInt64(pid))
+			if oerr != nil {
+				http.Error(w, oerr.Error(), statusFor(oerr))
+				return
+			}
+			cur = append(cur, form("name"))
+			owners = cur
+		}
 		if form("action") == "delete" && form("name") != "" {
 			filtered := owners[:0:0]
 			for _, o := range owners {
