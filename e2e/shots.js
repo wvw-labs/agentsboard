@@ -17,14 +17,6 @@ const { chromium } = require('playwright');
   await page.screenshot({ path: out('dashboard.png') });
   console.log('dashboard.png ok');
 
-  // Dashboard EN (Switch POSTet + reloadt)
-  await page.selectOption('#lang-switch', 'en');
-  await page.waitForLoadState('domcontentloaded');
-  await page.screenshot({ path: out('dashboard-en.png') });
-  console.log('dashboard-en.png ok');
-  await page.selectOption('#lang-switch', 'de');
-  await page.waitForLoadState('domcontentloaded');
-
   // Board: erstes Projekt
   await page.locator('[data-testid^="project-card-"]').first().click();
   await page.locator('[data-testid="board"]').waitFor();
