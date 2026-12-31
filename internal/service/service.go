@@ -142,6 +142,16 @@ func (s *Service) notify() {
 	}
 }
 
+// txNotify runs fn in a transaction and fires the change notifier on
+// success — single point for live updates after any mutation.
+func (s *Service) txNotify(ctx context.Context, fn func(db.TxIface) error) error {
+	if err := s.db.Tx(ctx, fn); err != nil {
+		return err
+	}
+	s.notify()
+	return nil
+}
+
 const timeFmt = time.RFC3339Nano
 
 func parseTime(s string) (time.Time, error) {

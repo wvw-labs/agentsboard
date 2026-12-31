@@ -44,7 +44,7 @@ type MetaOp struct {
 // ConfigureMetadata applies a metadata operation and returns the fresh board.
 func (s *Service) ConfigureMetadata(ctx context.Context, projectRef string, op MetaOp) (*Board, error) {
 	var board *Board
-	err := s.db.Tx(ctx, func(tx db.TxIface) error {
+	err := s.txNotify(ctx, func(tx db.TxIface) error {
 		p, err := findProject(ctx, tx, projectRef)
 		if err != nil {
 			return err

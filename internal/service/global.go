@@ -100,7 +100,7 @@ func (s *Service) SetGlobalSettings(ctx context.Context, g GlobalSettings) error
 	if err != nil {
 		return err
 	}
-	err = s.db.Tx(ctx, func(tx db.TxIface) error {
+	err = s.txNotify(ctx, func(tx db.TxIface) error {
 		_, err := tx.ExecContext(ctx,
 			`INSERT INTO settings (key, value) VALUES ('global', ?)
 			 ON CONFLICT(key) DO UPDATE SET value = excluded.value`, string(b))

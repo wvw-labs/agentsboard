@@ -72,7 +72,7 @@ func (s *Service) ListProjects(ctx context.Context, sort, archivedMode string) (
 // GetProject returns a single project with statistics.
 func (s *Service) GetProject(ctx context.Context, ref string) (*Project, error) {
 	var p *Project
-	err := s.db.Tx(ctx, func(tx db.TxIface) error {
+	err := s.txNotify(ctx, func(tx db.TxIface) error {
 		var err error
 		p, err = findProject(ctx, tx, ref)
 		return err
@@ -118,7 +118,7 @@ func isBacklogLane(name string) bool { return name == BacklogLane }
 // und in der Reihenfolge offen/in-bearbeitung/review/abgeschlossen stehen;
 // zusätzliche Lanes folgen danach. Idempotent, beim Serverstart aufgerufen.
 func (s *Service) NormalizeLanes(ctx context.Context) error {
-	return s.db.Tx(ctx, func(tx db.TxIface) error {
+	return s.txNotify(ctx, func(tx db.TxIface) error {
 		rows, err := tx.QueryContext(ctx, `SELECT id FROM projects ORDER BY id`)
 		if err != nil {
 			return err
@@ -210,7 +210,7 @@ func (s *Service) CreateProject(ctx context.Context, name, description string) (
 	}
 	description = strings.TrimSpace(description)
 	var created *Project
-	err := s.db.Tx(ctx, func(tx db.TxIface) error {
+	err := s.txNotify(ctx, func(tx db.TxIface) error {
 		key, err := uniqueKey(ctx, tx, name)
 		if err != nil {
 			return err
@@ -282,7 +282,7 @@ func boolInt(b bool) int {
 // that allow it (description); name must not be empty.
 func (s *Service) UpdateProject(ctx context.Context, ref, name, description string, setName, setDescription bool) (*Project, error) {
 	var out *Project
-	err := s.db.Tx(ctx, func(tx db.TxIface) error {
+	err := s.txNotify(ctx, func(tx db.TxIface) error {
 		p, err := findProject(ctx, tx, ref)
 		if err != nil {
 			return err
@@ -311,7 +311,7 @@ func (s *Service) UpdateProject(ctx context.Context, ref, name, description stri
 
 // DeleteProject removes a project and everything belonging to it (cascade).
 func (s *Service) DeleteProject(ctx context.Context, ref string) error {
-	err := s.db.Tx(ctx, func(tx db.TxIface) error {
+	err := s.txNotify(ctx, func(tx db.TxIface) error {
 		p, err := findProject(ctx, tx, ref)
 		if err != nil {
 			return err
@@ -328,7 +328,7 @@ func (s *Service) DeleteProject(ctx context.Context, ref string) error {
 // GetBoard returns the full project state.
 func (s *Service) GetBoard(ctx context.Context, ref string) (*Board, error) {
 	var b Board
-	err := s.db.Tx(ctx, func(tx db.TxIface) error {
+	err := s.txNotify(ctx, func(tx db.TxIface) error {
 		p, err := findProject(ctx, tx, ref)
 		if err != nil {
 			return err
@@ -448,7 +448,7 @@ func queryTasks(ctx context.Context, tx db.TxIface, where string, args ...any) (
 // GetTask resolves a task by ID or KEY-n.
 func (s *Service) GetTask(ctx context.Context, ref string) (*Task, error) {
 	var t *Task
-	err := s.db.Tx(ctx, func(tx db.TxIface) error {
+	err := s.txNotify(ctx, func(tx db.TxIface) error {
 		var err error
 		t, err = resolveTaskRef(ctx, tx, ref)
 		return err
@@ -549,7 +549,7 @@ func (s *Service) CreateTask(ctx context.Context, projectRef, description, resul
 		return nil, err
 	}
 	var t *Task
-	err = s.db.Tx(ctx, func(tx db.TxIface) error {
+	err = s.txNotify(ctx, func(tx db.TxIface) error {
 		p, err := findProject(ctx, tx, projectRef)
 		if err != nil {
 			return err
@@ -661,7 +661,7 @@ func (s *Service) UpdateTask(ctx context.Context, ref string, u TaskUpdate) (*Ta
 		}
 	}
 	var t *Task
-	err := s.db.Tx(ctx, func(tx db.TxIface) error {
+	err := s.txNotify(ctx, func(tx db.TxIface) error {
 		old, err := resolveTaskRef(ctx, tx, ref)
 		if err != nil {
 			return err
@@ -749,7 +749,7 @@ func (s *Service) UpdateTask(ctx context.Context, ref string, u TaskUpdate) (*Ta
 
 // DeleteTask deletes a task and closes the position gap.
 func (s *Service) DeleteTask(ctx context.Context, ref string) error {
-	return s.db.Tx(ctx, func(tx db.TxIface) error {
+	return s.txNotify(ctx, func(tx db.TxIface) error {
 		t, err := resolveTaskRef(ctx, tx, ref)
 		if err != nil {
 			return err
@@ -768,7 +768,7 @@ func (s *Service) DeleteTask(ctx context.Context, ref string) error {
 // at position (clamped) in the lane.
 func (s *Service) MoveTask(ctx context.Context, ref string, laneRef string, position int, orderedIDs []int64) (*Task, error) {
 	var t *Task
-	err := s.db.Tx(ctx, func(tx db.TxIface) error {
+	err := s.txNotify(ctx, func(tx db.TxIface) error {
 		task, err := resolveTaskRef(ctx, tx, ref)
 		if err != nil {
 			return err
@@ -868,7 +868,7 @@ func (s *Service) mergeOrder(ctx context.Context, tx db.TxIface, laneID int64, m
 
 // ArchiveProject archived or unarchives a project.
 func (s *Service) ArchiveProject(ctx context.Context, ref string, archived bool) error {
-	err := s.db.Tx(ctx, func(tx db.TxIface) error {
+	err := s.txNotify(ctx, func(tx db.TxIface) error {
 		p, err := findProject(ctx, tx, ref)
 		if err != nil {
 			return err
@@ -912,7 +912,7 @@ func (s *Service) ProjectOwners(ctx context.Context, projectID int64) ([]string,
 
 // SetProjectOwners replaces the enabled owners of a project.
 func (s *Service) SetProjectOwners(ctx context.Context, projectID int64, owners []string) error {
-	return s.db.Tx(ctx, func(tx db.TxIface) error {
+	return s.txNotify(ctx, func(tx db.TxIface) error {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM project_owners WHERE project_id = ?`, projectID); err != nil {
 			return err
 		}
