@@ -23,7 +23,7 @@ func newTestServer(t *testing.T) (*sdk.Client, *service.Service) {
 	}
 	t.Cleanup(func() { d.Close() })
 	svc := service.New(d)
-	server := NewServer(svc, "", "")
+	server := NewServer(svc, "")
 	client := sdk.NewClient(&sdk.Implementation{Name: "test"}, nil)
 	ct, st := sdk.NewInMemoryTransports()
 	go func() { _ = server.Run(ctx, st) }()
@@ -86,7 +86,7 @@ func TestToolsEndToEnd(t *testing.T) {
 	client, _ := newTestServer(t)
 	ctx := context.Background()
 	ct, st := sdk.NewInMemoryTransports()
-	srv := NewServer(mustSvc(t), "", "")
+	srv := NewServer(mustSvc(t), "")
 	go func() { _ = srv.Run(ctx, st) }()
 	cs, err := client.Connect(ctx, ct, nil)
 	if err != nil {
@@ -285,7 +285,7 @@ func TestToolErrorsAreHelpful(t *testing.T) {
 	client, _ := newTestServer(t)
 	ctx := context.Background()
 	ct, st := sdk.NewInMemoryTransports()
-	srv := NewServer(mustSvc(t), "", "")
+	srv := NewServer(mustSvc(t), "")
 	go func() { _ = srv.Run(ctx, st) }()
 	cs, err := client.Connect(ctx, ct, nil)
 	if err != nil {
@@ -385,7 +385,7 @@ func TestAgentSessionBinding(t *testing.T) {
 	svc.CreateTask(ctx, p.Key, "Mira-Auftrag", "", "mira", 0, 0, 0, nil, "")
 	svc.CreateTask(ctx, p.Key, "Bob-Auftrag", "", "bob", 0, 0, 0, nil, "")
 
-	server := NewServer(svc, "agent", "mira")
+	server := NewServer(svc, "mira")
 	client := sdk.NewClient(&sdk.Implementation{Name: "bind"}, nil)
 	ct, st := sdk.NewInMemoryTransports()
 	go func() { _ = server.Run(ctx, st) }()

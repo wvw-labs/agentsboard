@@ -14,11 +14,12 @@ import (
 	"agentsboard/internal/service"
 )
 
-// NewServer builds the MCP server. role "agent" bekommt nur das Agent-Toolset
-// (Queue, Tasks anlegen/ändern/bewegen, Board lesen); alles andere ist
-// Superadmin/Orchestrator. Leerer role = alles.
-func NewServer(svc *service.Service, role, boundAgent string) *sdk.Server {
-	orch := role != "agent"
+// NewServer builds the MCP server. Ein einziger Parameter: boundAgent
+// (Query ?agent=<name>). presence => Agent-Toolset (Queue, Tasks
+// anlegen/ändern/bewegen, Board lesen) + Session-Bindung; leer => volles
+// Orchestrator-Toolset.
+func NewServer(svc *service.Service, boundAgent string) *sdk.Server {
+	orch := boundAgent == ""
 	s := sdk.NewServer(&sdk.Implementation{
 		Name:    "agentsboard",
 		Version: "1.0.0",
