@@ -32,7 +32,12 @@ Ergebnis abgenommen.
   ob per UI oder per MCP-Agent — aktualisiert offene Boards sofort
   (EventSource + 5s-Polling-Fallback).
 - **MCP-Server** für LLM-Agents: Tasks anlegen/ändern/verschieben, eigene
-  Agent-Rolle (`set_agent`).
+  Agent-Rolle (`set_agent`). Rollen per URL-Parameter: `/mcp?agent=<name>`
+  liefert das Agent-Toolset (11 Tools) und bindet die Session an diesen
+  Owner; `/mcp` ohne Parameter das volle Orchestrator-Toolset (19 Tools).
+- **Skills** für die Rollen: `agentsboard-orchestrator` und
+  `agentsboard-agent` (Claude-kompatible SKILL.md mit Workflow- und
+  Result-Konventionen).
 - **Task-Felder**: Beschreibung (255), Owner, Label, Modul, Priorität,
   Fälligkeit, Lane/Status und **Result** (Freitext-Textarea fürs Ergebnis).
 - **Mehrsprachig**: Deutsch/Englisch, umschaltbar in den globalen Settings
@@ -150,6 +155,18 @@ Wenn der Webserver läuft:
   }
 }
 ```
+
+### Rollen per URL-Parameter
+
+- `/mcp` — Orchestrator: alle 19 Tools (Projekte, Metadaten, Global-Settings,
+  Archivieren, Löschen).
+- `/mcp?agent=mira` — Agent: 11 Tools (Queue, Tasks anlegen/ändern/bewegen,
+  Board lesen) + Session-Bindung: Aufrufe mit fremdem `agent`-Namen
+  (auch `set_agent`) scheitern. Der Agent arbeitet nachweislich nur seine
+  eigenen Sachen.
+
+Die zugehörigen Rollen-Prompts liegen als Skills vor
+(`agentsboard-orchestrator`, `agentsboard-agent`).
 
 ## Tools
 
