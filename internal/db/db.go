@@ -167,5 +167,7 @@ func (d *DB) migrate(ctx context.Context) error {
 			return fmt.Errorf("db: schema: %w", err)
 		}
 	}
+	// Historische Spalte aus alten DBs killing: tolerant, No-op auf neuen.
+	_, _ = d.db.ExecContext(ctx, `ALTER TABLE tasks DROP COLUMN agent_report`)
 	return nil
 }
