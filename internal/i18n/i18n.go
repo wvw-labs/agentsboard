@@ -55,6 +55,7 @@ var messages = map[string]map[string]string{
 		"dialog.importOverwrite": "Bestehende Daten überschreiben",
 		"dialog.importNew": "Neues Projekt anlegen",
 		"dialog.importMode": "Bei vorhandenem Projekt",
+		"dialog.needNameOrFile": "Bitte Projektname angeben oder eine Markdown-Datei importieren.",
 		"settings.export": "Export (Markdown)",
 		"dialog.create":       "Anlegen",
 		// Board

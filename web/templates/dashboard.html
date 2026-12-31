@@ -4,7 +4,8 @@
           onclick="document.getElementById('project-dialog').showModal()"><span class="btn-icon" aria-hidden="true">➕</span> {{i18n .Lang "dash.newProject"}}</button>
 </div>
 
-{{if .FormError}}<p class="error-banner" role="alert">{{.FormError}}</p>{{end}}
+{{if .FormError}}<p class="error-banner" role="alert">{{.FormError}}</p>
+<script>document.addEventListener("DOMContentLoaded",function(){document.getElementById("project-dialog").showModal();});</script>{{end}}
 
 <form class="filter-bar" method="get" action="/" data-testid="dashboard-controls">
   <label class="filter-field">{{i18n .Lang "dash.sort"}}
@@ -43,14 +44,14 @@
 </div>
 
 <dialog id="project-dialog" data-testid="project-dialog" aria-labelledby="project-dialog-title">
-  <form method="post" action="/projects" enctype="multipart/form-data" hx-post="/projects" hx-swap="none">
+  <form method="post" action="/projects" enctype="multipart/form-data">
     <h2 id="project-dialog-title">{{i18n .Lang "dialog.projectTitle"}}</h2>
     <label for="project-name">{{i18n .Lang "dialog.name"}}</label>
     <input id="project-name" name="name" data-testid="project-name" value="{{.FormName}}">
     <label for="project-desc">{{i18n .Lang "dialog.description"}}</label>
     <textarea id="project-desc" name="description" data-testid="project-description">{{.FormDesc}}</textarea>
-    <label for="project-import-file">{{i18n .Lang "dialog.importFile"}}</label>
-    <input id="project-import-file" type="file" name="markdown_file" accept=".md,text/markdown" data-testid="project-import-file">
+    <label for="project-import-file" id="project-import-label">{{i18n .Lang "dialog.importFile"}}</label>
+    <input id="project-import-file" class="file-input" type="file" name="markdown_file" accept=".md,text/markdown" data-testid="project-import-file">
     <label for="project-import-mode">{{i18n .Lang "dialog.importMode"}}</label>
     <select id="project-import-mode" name="overwrite" data-testid="project-import-overwrite">
       <option value="0" selected>{{i18n .Lang "dialog.importNew"}}</option>

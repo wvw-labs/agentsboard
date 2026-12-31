@@ -286,7 +286,13 @@ func (s *Server) createProject(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if name == "" {
-		name = "Import"
+		s.renderFormError(w, r, "dashboard.html", fmt.Errorf("%s", i18n.T(s.lang(r), "dialog.needNameOrFile")), map[string]any{
+			"Title":     "Dashboard",
+			"FormError": "Bitte Projektname angeben oder eine Markdown-Datei importieren.",
+			"FormName":  name,
+			"FormDesc":  desc,
+		})
+		return
 	}
 	if _, err := s.svc.CreateProject(r.Context(), name, desc); err != nil {
 		s.renderFormError(w, r, "dashboard.html", err, map[string]any{
@@ -825,4 +831,13 @@ func (s *Server) exportProject(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/markdown; charset=utf-8")
 	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%s.md", b.Project.Key))
 	fmt.Fprint(w, md)
+}
+
+// lang liefert die UI-Sprache für Fehlermeldungen im Handler-Kontext.
+func (s *Server) lang(r *http.Request) string {
+	g, err := s.svc.GetGlobalSettings(r.Context())
+	if err != nil {
+		return "de"
+	}
+	return i18n.Normalize(g.Language)
 }

@@ -300,3 +300,13 @@ document.addEventListener("DOMContentLoaded", function () {
     });
   }
 });
+
+// Dateiname im Label anzeigen, sobald gewählt
+document.addEventListener("change", function (e) {
+  if (e.target && e.target.id === "project-import-file") {
+    var label = document.getElementById("project-import-label");
+    if (label && e.target.files && e.target.files.length) {
+      label.textContent = e.target.files[0].name;
+    }
+  }
+});
