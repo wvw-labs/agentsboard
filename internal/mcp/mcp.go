@@ -85,7 +85,7 @@ func (r *registry) resolveAgent(called string) (string, error) {
 type listProjectsIn struct{}
 
 func (r *registry) listProjects(ctx context.Context, _ *sdk.CallToolRequest, _ listProjectsIn) (*sdk.CallToolResult, any, error) {
-	projects, err := r.svc.ListProjects(ctx, "created", true)
+	projects, err := r.svc.ListProjects(ctx, "created", "all")
 	if err != nil {
 		return nil, nil, err
 	}

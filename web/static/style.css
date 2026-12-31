@@ -321,3 +321,8 @@ select, input, .btn.small, .btn.icon-only { min-height: var(--ctl-h); box-sizing
 /* Datei-Auswahl im Projekt-Modal: Klickfläche mit gestrichelter Umrandung */
 .file-input { display: block; width: 100%; padding: .45rem .55rem; border: 1px dashed var(--border); border-radius: 8px; background: var(--surface); cursor: pointer; }
 .file-input:hover { border-color: var(--accent); }
+
+/* Dashboard-Kopf: Titel + Sortierung + Status + Button in einer Zeile */
+.dash-head { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
+.dash-head h1 { margin: 0; margin-right: auto; }
+.dash-head select { height: var(--ctl-h); }

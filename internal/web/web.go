@@ -224,8 +224,11 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 	if sort == "" {
 		sort = "created"
 	}
-	showArchived := r.URL.Query().Get("archived") == "1"
-	projects, err := s.svc.ListProjects(r.Context(), sort, showArchived)
+	archivedMode := r.URL.Query().Get("archived")
+	if archivedMode != "archived" && archivedMode != "all" {
+		archivedMode = ""
+	}
+	projects, err := s.svc.ListProjects(r.Context(), sort, archivedMode)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -234,7 +237,7 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 		"Title":        "Dashboard",
 		"Projects":     projects,
 		"Sort":         sort,
-		"ShowArchived": showArchived,
+		"ArchivedMode": archivedMode,
 		"ContentTpl":   "content-dash",
 	})
 }
@@ -286,7 +289,7 @@ func (s *Server) createProject(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if name == "" {
-		projects, perr := s.svc.ListProjects(r.Context(), "created", false)
+		projects, perr := s.svc.ListProjects(r.Context(), "created", "")
 		if perr != nil {
 			http.Error(w, perr.Error(), http.StatusInternalServerError)
 			return

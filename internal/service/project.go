@@ -12,10 +12,15 @@ import (
 )
 
 // ListProjects returns all projects including dashboard statistics.
-func (s *Service) ListProjects(ctx context.Context, sort string, includeArchived bool) ([]Project, error) {
+// ListProjects liefert Projekte; archivedMode: "" = nur laufende,
+// "archived" = nur archivierte, "all" = alle.
+func (s *Service) ListProjects(ctx context.Context, sort, archivedMode string) ([]Project, error) {
 	where := ""
-	if !includeArchived {
+	switch archivedMode {
+	case "":
 		where = "WHERE p.archived = 0"
+	case "archived":
+		where = "WHERE p.archived = 1"
 	}
 	orderBy := "ORDER BY p.created_at DESC, p.id DESC"
 	switch sort {
@@ -75,7 +80,7 @@ func (s *Service) GetProject(ctx context.Context, ref string) (*Project, error) 
 	if err != nil {
 		return nil, err
 	}
-	projects, err := s.ListProjects(ctx, "created", true)
+	projects, err := s.ListProjects(ctx, "created", "all")
 	if err != nil {
 		return nil, err
 	}

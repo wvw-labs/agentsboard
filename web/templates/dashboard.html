@@ -1,22 +1,21 @@
-<div class="page-head">
+<form class="page-head dash-head" method="get" action="/" data-testid="dashboard-controls">
   <h1>{{i18n .Lang "dash.title"}}</h1>
+  <select name="sort" onchange="this.form.submit()" data-testid="dashboard-sort" aria-label="{{i18n .Lang "dash.sort"}}">
+    <option value="created" {{if eq .Sort "created"}}selected{{end}}>{{i18n .Lang "sort.created"}}</option>
+    <option value="name" {{if eq .Sort "name"}}selected{{end}}>{{i18n .Lang "sort.name"}}</option>
+    <option value="activity" {{if eq .Sort "activity"}}selected{{end}}>{{i18n .Lang "sort.activity"}}</option>
+  </select>
+  <select name="archived" onchange="this.form.submit()" data-testid="dashboard-archived-mode" aria-label="{{i18n .Lang "dash.archivedMode"}}">
+    <option value="" {{if not .ArchivedMode}}selected{{end}}>{{i18n .Lang "dash.modeActive"}}</option>
+    <option value="archived" {{if eq .ArchivedMode "archived"}}selected{{end}}>{{i18n .Lang "dash.modeArchived"}}</option>
+    <option value="all" {{if eq .ArchivedMode "all"}}selected{{end}}>{{i18n .Lang "dash.modeAll"}}</option>
+  </select>
   <button class="btn primary" type="button" data-testid="new-project-open"
           onclick="document.getElementById('project-dialog').showModal()"><span class="btn-icon" aria-hidden="true">➕</span> {{i18n .Lang "dash.newProject"}}</button>
-</div>
+</form>
 
 {{if .FormError}}<p class="error-banner" role="alert">{{.FormError}}</p>
 <script>document.addEventListener("DOMContentLoaded",function(){document.getElementById("project-dialog").showModal();});</script>{{end}}
-
-<form class="filter-bar" method="get" action="/" data-testid="dashboard-controls">
-  <label class="filter-field">{{i18n .Lang "dash.sort"}}
-    <select name="sort" onchange="this.form.submit()" data-testid="dashboard-sort">
-      <option value="created" {{if eq .Sort "created"}}selected{{end}}>{{i18n .Lang "sort.created"}}</option>
-      <option value="name" {{if eq .Sort "name"}}selected{{end}}>{{i18n .Lang "sort.name"}}</option>
-      <option value="activity" {{if eq .Sort "activity"}}selected{{end}}>{{i18n .Lang "sort.activity"}}</option>
-    </select>
-  </label>
-  <label class="filter-check"><input type="checkbox" name="archived" value="1" {{if .ShowArchived}}checked{{end}} onchange="this.form.submit()" data-testid="dashboard-show-archived"> {{i18n .Lang "dash.showArchived"}}</label>
-</form>
 
 <div class="project-grid" data-testid="project-grid">
 {{range .Projects}}
