@@ -285,6 +285,13 @@ func (s *Server) createProject(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, ierr.Error(), statusFor(ierr))
 			return
 		}
+		// Formular-Werte übersteuern H1/Beschreibung aus der Markdown-Datei
+		if name != "" || desc != "" {
+			if _, uerr := s.svc.UpdateProject(r.Context(), p.Key, name, desc, name != "", desc != ""); uerr != nil {
+				http.Error(w, uerr.Error(), statusFor(uerr))
+				return
+			}
+		}
 		http.Redirect(w, r, "/projects/"+strconv.FormatInt(p.ID, 10), http.StatusSeeOther)
 		return
 	}
