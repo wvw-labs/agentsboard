@@ -56,7 +56,7 @@ var mdTaskLine = regexp.MustCompile(`^- \[([\- ~+x])\] (.*)$`)
 var mdKey = regexp.MustCompile(`^[A-Z]+-\d+`)
 var mdDue = regexp.MustCompile(`\b(\d{4}-\d{2}-\d{2})\b`)
 var mdOwner = regexp.MustCompile(`@([a-z0-9_-]+)`)
-var mdMeta = regexp.MustCompile(`([a-z0-9_-]+(?:/[a-z0-9_-]+)+)`)
+var mdMetaColon = regexp.MustCompile(`^([a-z0-9_-]+(?:/[a-z0-9_-]+)+):(.*)$`)
 
 // ExportMarkdown liefert das ganze Projekt als Markdown.
 func (s *Service) ExportMarkdown(ctx context.Context, ref string) (string, error) {
@@ -102,7 +102,7 @@ func (s *Service) ExportMarkdown(ctx context.Context, ref string) (string, error
 			if len(meta) > 0 {
 				fmt.Fprintf(&sb, " § %s", strings.Join(meta, "/"))
 			}
-			fmt.Fprintf(&sb, " — %s\n", t.Description)
+			fmt.Fprintf(&sb, ": %s\n", t.Description)
 			if t.Result != "" {
 				fmt.Fprintf(&sb, "  - result: %s\n", t.Result)
 			}
@@ -184,6 +184,8 @@ func (s *Service) ImportMarkdown(ctx context.Context, ref, md string) (ImportRes
 			// Marker bleibt Doku.
 			l = lane
 		}
+		// §-Feldtrenner normalisieren, damit Meta/Beschreibung sauber parsen
+		rest = strings.ReplaceAll(rest, "§", " ")
 		key := ""
 		if km := mdKey.FindString(rest); km != "" {
 			key = km
@@ -203,11 +205,13 @@ func (s *Service) ImportMarkdown(ctx context.Context, ref, md string) (ImportRes
 			rest = strings.Replace(rest, om[0], "", 1)
 		}
 		meta := ""
-		if mm := mdMeta.FindString(rest); mm != "" {
-			meta = mm
-			rest = strings.Replace(rest, mm, "", 1)
+		desc := ""
+		if mm := mdMetaColon.FindStringSubmatch(strings.TrimLeft(rest, " ")); mm != nil {
+			meta = mm[1]
+			desc = strings.TrimSpace(mm[2])
+		} else {
+			desc = strings.TrimSpace(strings.TrimLeft(rest, "§—: ,-"))
 		}
-		desc := strings.TrimSpace(strings.TrimLeft(rest, "§—: ,-"))
 		if desc == "" && key != "" {
 			desc = key
 		}
