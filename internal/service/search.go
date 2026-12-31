@@ -32,8 +32,13 @@ func (s *Service) SearchTasks(ctx context.Context, f TaskFilter) ([]Task, error)
 		args = append(args, f.ProjectRef, f.ProjectRef)
 	}
 	if f.Owner != "" {
-		conds = append(conds, "t.owner = ?")
-		args = append(args, f.Owner)
+		if f.Owner == "none" {
+			// Sentinel "none": nur Tasks ohne Agent/Owner
+			conds = append(conds, "t.owner = ''")
+		} else {
+			conds = append(conds, "t.owner = ?")
+			args = append(args, f.Owner)
+		}
 	}
 	if f.Label != "" {
 		conds = append(conds, "lb.name = ?")
@@ -132,8 +137,15 @@ func (s *Service) queryTasksRaw(ctx context.Context, query string, args ...any) 
 func FilterTasks(tasks []Task, f TaskFilter) []Task {
 	var out []Task
 	for _, t := range tasks {
-		if f.Owner != "" && t.Owner != f.Owner {
-			continue
+		if f.Owner != "" {
+			// Sentinel "none": nur Tasks ohne Agent/Owner
+			if f.Owner == "none" {
+				if t.Owner != "" {
+					continue
+				}
+			} else if t.Owner != f.Owner {
+				continue
+			}
 		}
 		if f.Label != "" && t.LabelName != f.Label {
 			continue

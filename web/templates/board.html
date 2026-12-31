@@ -10,6 +10,7 @@
 <form class="filter-bar" method="get" action="/projects/{{.Board.Project.ID}}" data-testid="filter-bar" id="filter-form">
   <select name="owner" data-testid="filter-owner" aria-label="{{i18n .Lang "filter.owner"}}">
     <option value="">{{i18n $.Lang "filter.owner"}}</option>
+    <option value="none" {{if eq "none" $.Filters.Owner}}selected{{end}}>{{i18n $.Lang "filter.ownerNone"}}</option>
     {{range .Owners}}<option value="{{.}}" {{if eq . $.Filters.Owner}}selected{{end}}>{{.}}</option>{{end}}
   </select>
   <select name="label" data-testid="filter-label" aria-label="{{i18n .Lang "filter.label"}}">
