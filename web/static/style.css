@@ -304,3 +304,7 @@ a.project-card:hover { border-color: var(--accent); }
 .owners-left { display: flex; flex-direction: column; gap: .5rem; min-width: 0; }
 .owners-left .meta-list { width: 100%; }
 .owners-left .meta-row { width: 100%; justify-content: space-between; }
+
+/* Agent-Zeilen: Chip links, Actions rechts am Rand */
+.owners-left .meta-list li { display: flex; align-items: center; gap: .5rem; }
+.owners-left .meta-list li .row-actions { margin-left: auto; display: flex; gap: .25rem; }
