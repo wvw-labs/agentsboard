@@ -269,6 +269,7 @@ func (s *Service) CreateProject(ctx context.Context, name, description string) (
 	if err != nil {
 		return nil, err
 	}
+	s.notify()
 	return created, nil
 }
 
@@ -312,7 +313,7 @@ func (s *Service) UpdateProject(ctx context.Context, ref, name, description stri
 
 // DeleteProject removes a project and everything belonging to it (cascade).
 func (s *Service) DeleteProject(ctx context.Context, ref string) error {
-	return s.db.Tx(ctx, func(tx db.TxIface) error {
+	err := s.db.Tx(ctx, func(tx db.TxIface) error {
 		p, err := findProject(ctx, tx, ref)
 		if err != nil {
 			return err
@@ -320,6 +321,10 @@ func (s *Service) DeleteProject(ctx context.Context, ref string) error {
 		_, err = tx.ExecContext(ctx, `DELETE FROM projects WHERE id = ?`, p.ID)
 		return err
 	})
+	if err == nil {
+		s.notify()
+	}
+	return err
 }
 
 // GetBoard returns the full project state.
@@ -857,7 +862,7 @@ func (s *Service) mergeOrder(ctx context.Context, tx db.TxIface, laneID int64, m
 
 // ArchiveProject archived or unarchives a project.
 func (s *Service) ArchiveProject(ctx context.Context, ref string, archived bool) error {
-	return s.db.Tx(ctx, func(tx db.TxIface) error {
+	err := s.db.Tx(ctx, func(tx db.TxIface) error {
 		p, err := findProject(ctx, tx, ref)
 		if err != nil {
 			return err
@@ -867,6 +872,10 @@ func (s *Service) ArchiveProject(ctx context.Context, ref string, archived bool)
 			boolInt(archived), fmtTime(time.Now()), p.ID)
 		return err
 	})
+	if err == nil {
+		s.notify()
+	}
+	return err
 }
 
 // touchActivity marks the project's last activity and fires the change

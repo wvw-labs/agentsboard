@@ -665,12 +665,22 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 		delete(s.clients, ch)
 		s.mu.Unlock()
 	}()
+	// Write-Deadline des Servers aufheben, damit die SSE-Verbindung nicht
+	// nach WriteTimeout (60s) getötet wird.
+	if rc := http.NewResponseController(w); rc != nil {
+		_ = rc.SetWriteDeadline(time.Time{})
+	}
 	fmt.Fprint(w, ": connected\n\n")
 	flusher.Flush()
+	heartbeat := time.NewTicker(15 * time.Second)
+	defer heartbeat.Stop()
 	for {
 		select {
 		case <-ch:
 			fmt.Fprint(w, "data: refresh\n\n")
+			flusher.Flush()
+		case <-heartbeat.C:
+			fmt.Fprint(w, ": heartbeat\n\n")
 			flusher.Flush()
 		case <-r.Context().Done():
 			return

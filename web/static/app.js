@@ -110,7 +110,8 @@
     });
   }
 
-  // --- Auto-Refresh: Board alle 5s neu laden (Agenten-Änderungen live sehen) ---
+  // --- Live-Refresh: Board sofort per SSE-Event, sonst alle 5s als Fallback.
+  // Auf jeder Ansicht: Board-Bereich swappen, sonst das gesamte <main> neu laden.
   var refreshing = false;
   function refreshBoard() {
     if (refreshing) return;
@@ -121,10 +122,19 @@
       .then(function (r) { return r.text(); })
       .then(function (html) {
         var doc = new DOMParser().parseFromString(html, "text/html");
-        var fresh = doc.getElementById("board-live");
-        var cur = document.getElementById("board-live");
-        if (fresh && cur) {
-          cur.innerHTML = fresh.innerHTML;
+        var freshBoard = doc.getElementById("board-live");
+        var curBoard = document.getElementById("board-live");
+        if (freshBoard && curBoard) {
+          curBoard.innerHTML = freshBoard.innerHTML;
+          initBoard();
+          initLiveFilters();
+          return;
+        }
+        // Andere Ansichten (Dashboard, Settings): kompletter Hauptbereich
+        var freshMain = doc.querySelector("main");
+        var curMain = document.querySelector("main");
+        if (freshMain && curMain) {
+          curMain.innerHTML = freshMain.innerHTML;
           initBoard();
           initLiveFilters();
         }
