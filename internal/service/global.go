@@ -148,7 +148,7 @@ func MutateGlobal(g GlobalSettings, section, action, name, color string, isDone 
 		if action == string(ActionDelete) {
 			g.Owners = removeStr(g.Owners, name)
 		} else if strings.TrimSpace(name) != "" && !containsStr(g.Owners, name) {
-			if err := validateOwner(strings.TrimSpace(name)); err != nil {
+			if err := ValidateOwner(strings.TrimSpace(name)); err != nil {
 				return g, err
 			}
 			g.Owners = append(g.Owners, strings.TrimSpace(name))
@@ -160,6 +160,11 @@ func MutateGlobal(g GlobalSettings, section, action, name, color string, isDone 
 			g.Lanes = append(g.Lanes, GlobalLane{Name: strings.TrimSpace(name), IsDone: isDone})
 		}
 	case "labels":
+		if action != string(ActionDelete) {
+			if err := validateMetaName(strings.TrimSpace(name)); err != nil {
+				return g, err
+			}
+		}
 		if action == string(ActionDelete) {
 			g.Labels = removeFunc(g.Labels, name, func(l GlobalLabel) string { return l.Name })
 		} else if strings.TrimSpace(name) != "" {
@@ -170,12 +175,22 @@ func MutateGlobal(g GlobalSettings, section, action, name, color string, isDone 
 			g.Labels = append(g.Labels, GlobalLabel{Name: strings.TrimSpace(name), Color: c})
 		}
 	case "modules":
+		if action != string(ActionDelete) {
+			if err := validateMetaName(strings.TrimSpace(name)); err != nil {
+				return g, err
+			}
+		}
 		if action == string(ActionDelete) {
 			g.Modules = removeStr(g.Modules, name)
 		} else if strings.TrimSpace(name) != "" && !containsStr(g.Modules, name) {
 			g.Modules = append(g.Modules, strings.TrimSpace(name))
 		}
 	case "priorities":
+		if action != string(ActionDelete) {
+			if err := validateMetaName(strings.TrimSpace(name)); err != nil {
+				return g, err
+			}
+		}
 		if action == string(ActionDelete) {
 			g.Priorities = removeFunc(g.Priorities, name, func(p GlobalPriority) string { return p.Name })
 		} else if strings.TrimSpace(name) != "" {

@@ -540,7 +540,7 @@ func (s *Service) CreateTask(ctx context.Context, projectRef, description, resul
 	if err != nil {
 		return nil, err
 	}
-	if err := validateOwner(owner); err != nil {
+	if err := ValidateOwner(owner); err != nil {
 		return nil, err
 	}
 	var t *Task
@@ -651,7 +651,7 @@ type TaskUpdate struct {
 
 func (s *Service) UpdateTask(ctx context.Context, ref string, u TaskUpdate) (*Task, error) {
 	if u.Owner != nil {
-		if err := validateOwner(*u.Owner); err != nil {
+		if err := ValidateOwner(*u.Owner); err != nil {
 			return nil, err
 		}
 	}

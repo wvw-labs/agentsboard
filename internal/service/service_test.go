@@ -699,3 +699,53 @@ func TestReservedCharValidation(t *testing.T) {
 }
 
 func ptrS(s string) *string { return &s }
+
+func TestImportRobust(t *testing.T) {
+	s, ctx := newSvc(t)
+	md := `# Umbenanntes Projekt
+
+Ein frischer Beschreibungstext.
+
+## Garage
+
+- [?] GHOST-1 § 2027-01-01 § @mira § task § backend § high § Task mit unbekanntem Marker
+- [x] GHOST-2 §  § @bob §  §  §  § Task ohne Lane-Kontext
+- [ ] Ohne Key nur Beschreibung § mit Sonderzeichen
+Das ist Müll, wird ignoriert.
+### Tiefer Heading, wird ignoriert
+`
+	res, err := s.ImportMarkdown(ctx, "NEU-PROJEKT", md)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Created != 3 {
+		t.Fatalf("created = %d (%+v)", res.Created, res)
+	}
+	b, err := s.GetBoard(ctx, "NEUP")
+	if err != nil {
+		// Key-Derivation: "NEU-PROJEKT" existiert nicht => Projekt aus H1 "Umbenanntes Projekt" => Key UMBENNT?
+		b, err = s.GetBoard(ctx, "UMBENA")
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if b.Project.Name != "Umbenanntes Projekt" {
+		t.Fatalf("name = %q", b.Project.Name)
+	}
+	if b.Project.Description != "Ein frischer Beschreibungstext." {
+		t.Fatalf("desc = %q", b.Project.Description)
+	}
+	lanes := map[string]int{}
+	for _, tk := range b.Tasks {
+		lanes[tk.LaneName]++
+	}
+	if lanes["Backlog"] != 3 {
+		t.Fatalf("lanes = %v", lanes)
+	}
+	// Owner/Meta durchgesetzt
+	for _, tk := range b.Tasks {
+		if tk.Owner == "-" || tk.Owner == "" && strings.Contains(tk.Description, "@") {
+			t.Fatalf("owner: %+v", tk)
+		}
+	}
+}

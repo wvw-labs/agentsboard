@@ -168,7 +168,7 @@ func nullableTime(s sql.NullString) (*time.Time, error) {
 // validateOwner: Owner-Namen sind frei, aber markdown-kompatibel:
 // nur a-z, 0-9, _ und -. Kein §, : , @, Leerzeichen — sonst kippt das
 // §-Slot-Format beim Export.
-func validateOwner(name string) error {
+func ValidateOwner(name string) error {
 	if name == "" {
 		return nil
 	}

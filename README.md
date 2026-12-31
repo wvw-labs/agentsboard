@@ -14,6 +14,27 @@ können.
 
 ![Dashboard (EN)](docs/screenshots/dashboard-en.png)
 
+## Warum AgentsBoard?
+
+**Das Kanban-Board, das für Agenten gebaut wurde — und für Menschen, die
+Agenten trauen.**
+
+- **Ein Board, zwei Welten**: Web-UI für Menschen, MCP-Server für LLM-Agenten.
+  Dieselben Daten, dieselbe Wahrheit, keine Double-Entry-Buchhaltung.
+- **Rollen aus der URL**: `/mcp?agent=mira` liefert das Agent-Toolset (11 Tools)
+  und bindet die Session an diesen Owner — ein Agent kann nachweislich nur
+  seine eigenen Tasks anfaassen. `/mcp` ohne Parameter: das volle
+  Orchestrator-Toolset (19 Tools).
+- **Markdown als Austauschformat**: Jede Projekt-Lane als eine Markdown-Datei —
+  diff- und merge-fähig, in Git versionierbar, von Agenten UND Menschen lesbar.
+  Feldtrenner `§`, Beschreibung mit `Titel: Beschreibung`.
+- **Live ohne Reload**: SSE pusht jede Mutation in alle offenen Boards —
+  Agent-Änderung erscheint, während der Mensch zuschaut.
+- **Null Dependencies**: Go-Binary + SQLite + Vanilla-CSS. Ein Container, ein
+  Volume, kein npm, kein Framework, kein Build-Schmerz.
+- **Keine Auth, kein Blödsinn**: LAN-Tool für Teams, die sich trauen. Wer es
+  ins Netz stellt, stellt es absichtlich offen.
+
 ## Gebaut von einer KI
 
 Das komplette AgentsBoard — Backend, Web-UI, MCP-Server, Tests und diese

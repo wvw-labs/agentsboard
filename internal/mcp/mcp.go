@@ -529,6 +529,9 @@ type setAgentIn struct {
 }
 
 func (r *registry) setAgent(_ context.Context, _ *sdk.CallToolRequest, in setAgentIn) (*sdk.CallToolResult, any, error) {
+	if err := service.ValidateOwner(in.Agent); err != nil {
+		return nil, nil, err
+	}
 	if r.bound != "" && in.Agent != r.bound {
 		return nil, nil, fmt.Errorf("session gebunden an %q, set_agent sagt %q", r.bound, in.Agent)
 	}

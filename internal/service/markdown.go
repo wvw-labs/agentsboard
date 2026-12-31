@@ -52,7 +52,7 @@ func laneForMarker(m string) (string, bool) {
 	return "", false
 }
 
-var mdTaskLine = regexp.MustCompile(`^- \[([\- ~+x])\] (.*)$`)
+var mdTaskLine = regexp.MustCompile(`^- \[(.)\] (.*)$`)
 var mdKey = regexp.MustCompile(`^[A-Z]+-\d+`)
 var mdDue = regexp.MustCompile(`\b(\d{4}-\d{2}-\d{2})\b`)
 var mdOwner = regexp.MustCompile(`@([a-z0-9_-]+)`)
@@ -122,9 +122,43 @@ type ImportResult struct {
 // bleiben unangetastet. Unbekannte Lane-Headings => Fehler.
 func (s *Service) ImportMarkdown(ctx context.Context, ref, md string) (ImportResult, error) {
 	var res ImportResult
+	// H1 = Projektname, erster Textblock = Beschreibung
+	lines := strings.Split(md, "\n")
+	h1Name, h1Desc := "", ""
+	for i, l := range lines {
+		lt := strings.TrimSpace(l)
+		if h1Name == "" && strings.HasPrefix(lt, "# ") && !strings.HasPrefix(lt, "## ") {
+			h1Name = strings.TrimSpace(strings.TrimPrefix(lt, "# "))
+			for _, nl := range lines[i+1:] {
+				nt := strings.TrimSpace(nl)
+				if nt == "" || strings.HasPrefix(nt, "#") || strings.HasPrefix(nt, "- [") {
+					continue
+				}
+				h1Desc = nt
+				break
+			}
+			break
+		}
+	}
 	board, err := s.GetBoard(ctx, ref)
 	if err != nil {
-		return res, err
+		// Projekt existiert nicht: aus H1 anlegen
+		name := h1Name
+		if name == "" {
+			name = ref
+		}
+		p, cerr := s.CreateProject(ctx, name, h1Desc)
+		if cerr != nil {
+			return res, cerr
+		}
+		board, err = s.GetBoard(ctx, p.Key)
+		if err != nil {
+			return res, err
+		}
+	} else if h1Name != "" && h1Name != board.Project.Name {
+		if _, uerr := s.UpdateProject(ctx, board.Project.Key, h1Name, h1Desc, true, true); uerr != nil {
+			return res, uerr
+		}
 	}
 	laneIDs := map[string]int64{}
 	for _, l := range board.Lanes {
@@ -154,7 +188,7 @@ func (s *Service) ImportMarkdown(ctx context.Context, ref, md string) (ImportRes
 		if strings.HasPrefix(line, "## ") {
 			lane = strings.TrimSpace(strings.TrimPrefix(line, "## "))
 			if _, ok := laneIDs[lane]; !ok {
-				return res, fmt.Errorf("unbekannte Lane %q", lane)
+				lane = BacklogLane // unbekannte Lane-Headings landen im Backlog
 			}
 			lastImported = ""
 			continue
@@ -176,9 +210,9 @@ func (s *Service) ImportMarkdown(ctx context.Context, ref, md string) (ImportRes
 		marker, rest := m[1], m[2]
 		l, ok := laneForMarker(marker)
 		if !ok {
-			return res, fmt.Errorf("unbekannter Marker [%s]", marker)
+			l = lane // unbekannter Marker: Heading entscheidet
 		}
-		if lane != "" && lane != l {
+		if lane != "" && lane != l && ok {
 			// Heading und Marker disagree: Heading gewinnt für die Lane,
 			// Marker bleibt Doku.
 			l = lane
@@ -207,6 +241,10 @@ func (s *Service) ImportMarkdown(ctx context.Context, ref, md string) (ImportRes
 		labelStr, modStr, prioStr := get(3), get(4), get(5)
 		desc := strings.Join(chunks[min(6, len(chunks)):], "§")
 		desc = strings.TrimSpace(desc)
+		if key == "" {
+			// ohne Key ist die ganze Zeile die Beschreibung
+			desc = strings.TrimSpace(strings.Join(chunks, "§"))
+		}
 		if desc == "" && key != "" {
 			desc = key
 		}
@@ -240,14 +278,23 @@ func (s *Service) ImportMarkdown(ctx context.Context, ref, md string) (ImportRes
 			res.Updated++
 			lastImported = key
 		} else if key != "" {
-			t, err := s.CreateTask(ctx, ref, desc, "", ownerName, derefI(labelID), derefI(moduleID), derefI(prioID), due, l)
+			t, err := s.CreateTask(ctx, board.Project.Key, desc, "", ownerName, derefI(labelID), derefI(moduleID), derefI(prioID), due, l)
 			if err != nil {
 				return res, fmt.Errorf("%s: %w", key, err)
 			}
 			res.Created++
 			lastImported = t.Key
 		} else {
-			res.Skipped = append(res.Skipped, line)
+			// ohne Key: Task trotzdem anlegen (Robustheit)
+			if desc != "" && lane != "" {
+				if _, cerr := s.CreateTask(ctx, board.Project.Key, desc, "", ownerName, derefI(labelID), derefI(moduleID), derefI(prioID), due, lane); cerr == nil {
+					res.Created++
+				} else {
+					res.Skipped = append(res.Skipped, line)
+				}
+			} else {
+				res.Skipped = append(res.Skipped, line)
+			}
 		}
 	}
 	return res, nil
