@@ -514,7 +514,10 @@ func (r *registry) updateGlobalSettings(ctx context.Context, _ *sdk.CallToolRequ
 		return nil, nil, err
 	}
 	isDone := in.IsDone != nil && *in.IsDone
-	g = service.MutateGlobal(g, in.Section, in.Action, in.Name, in.Color, isDone)
+	g, err = service.MutateGlobal(g, in.Section, in.Action, in.Name, in.Color, isDone)
+	if err != nil {
+		return nil, nil, err
+	}
 	if err := r.svc.SetGlobalSettings(ctx, g); err != nil {
 		return nil, nil, err
 	}

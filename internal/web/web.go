@@ -702,7 +702,11 @@ func (s *Server) updateGlobalSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	isDone := form("is_done") == "1"
-	g = service.MutateGlobal(g, section, form("action"), form("name"), form("color"), isDone)
+	g, gerr := service.MutateGlobal(g, section, form("action"), form("name"), form("color"), isDone)
+		if gerr != nil {
+			s.renderFormError(w, r, "global_settings.html", gerr, map[string]any{"Global": g, "Lang": g.Language})
+			return
+		}
 	if err := s.svc.SetGlobalSettings(r.Context(), g); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return

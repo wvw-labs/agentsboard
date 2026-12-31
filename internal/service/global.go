@@ -137,7 +137,7 @@ func (s *Service) GlobalOwnerUnion(ctx context.Context, projectID int64) ([]stri
 }
 
 // mutateGlobal applies an add/delete operation to one list of the global settings.
-func MutateGlobal(g GlobalSettings, section, action, name, color string, isDone bool) GlobalSettings {
+func MutateGlobal(g GlobalSettings, section, action, name, color string, isDone bool) (GlobalSettings, error) {
 	switch section {
 	case "language":
 		switch strings.TrimSpace(name) {
@@ -148,6 +148,9 @@ func MutateGlobal(g GlobalSettings, section, action, name, color string, isDone 
 		if action == string(ActionDelete) {
 			g.Owners = removeStr(g.Owners, name)
 		} else if strings.TrimSpace(name) != "" && !containsStr(g.Owners, name) {
+			if err := validateOwner(strings.TrimSpace(name)); err != nil {
+				return g, err
+			}
 			g.Owners = append(g.Owners, strings.TrimSpace(name))
 		}
 	case "lanes":
@@ -183,7 +186,7 @@ func MutateGlobal(g GlobalSettings, section, action, name, color string, isDone 
 			g.Priorities = append(g.Priorities, GlobalPriority{Name: strings.TrimSpace(name), Color: c})
 		}
 	}
-	return g
+	return g, nil
 }
 
 func containsStr(list []string, s string) bool {

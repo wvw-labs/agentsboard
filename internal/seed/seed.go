@@ -19,9 +19,9 @@ func Run(ctx context.Context, svc *service.Service) error {
 		return err
 	}
 	for _, o := range []string{"dave"} {
-		g = service.MutateGlobal(g, "owners", "add", o, "", false)
+		g, _ = service.MutateGlobal(g, "owners", "add", o, "", false)
 	}
-	g = service.MutateGlobal(g, "labels", "add", "urgent", "#dc2626", false)
+	g, _ = service.MutateGlobal(g, "labels", "add", "urgent", "#dc2626", false)
 	if err := svc.SetGlobalSettings(ctx, g); err != nil {
 		return err
 	}

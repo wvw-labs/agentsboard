@@ -660,3 +660,42 @@ func TestMarkdownRoundTrip(t *testing.T) {
 	}
 	_ = laneOffen
 }
+
+func TestReservedCharValidation(t *testing.T) {
+	s, ctx := newSvc(t)
+	p := mustCreate(t, s, ctx, "Valid")
+	// owner mit § / : / Leerzeichen
+	if _, err := s.CreateTask(ctx, p.Key, "Task", "", "mi ra", 0, 0, 0, nil, ""); err == nil {
+		t.Fatal("owner mit Leerzeichen hätte fehlschlagen müssen")
+	}
+	if _, err := s.CreateTask(ctx, p.Key, "Task", "", "mi§ra", 0, 0, 0, nil, ""); err == nil {
+		t.Fatal("owner mit § hätte fehlschlagen müssen")
+	}
+	// Beschreibung mit Newline
+	if _, err := s.CreateTask(ctx, p.Key, "zeile1\nzeile2", "", "mira", 0, 0, 0, nil, ""); err == nil {
+		t.Fatal("multiline-beschreibung hätte fehlschlagen müssen")
+	}
+	// § und : in der Beschreibung sind erlaubt
+	tk, err := s.CreateTask(ctx, p.Key, "Titel: Beschreibung § mit Sonderzeichen", "", "mira", 0, 0, 0, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Meta-Namen mit : / §
+	if _, err := s.ConfigureMetadata(ctx, p.Key, MetaOp{Kind: KindLabel, Action: ActionAdd, Name: "sec:tion"}); err == nil {
+		t.Fatal("label mit : hätte fehlschlagen müssen")
+	}
+	if _, err := s.ConfigureMetadata(ctx, p.Key, MetaOp{Kind: KindModule, Action: ActionAdd, Name: "mo§dule"}); err == nil {
+		t.Fatal("modul mit § hätte fehlschlagen müssen")
+	}
+	// Update-Task owner-Validierung
+	if _, err := s.UpdateTask(ctx, tk.Key, TaskUpdate{Owner: ptrS("bo b")}); err == nil {
+		t.Fatal("update owner mit Leerzeichen hätte fehlschlagen müssen")
+	}
+	// globale Owner
+	g, _ := s.GetGlobalSettings(ctx)
+	if _, err := MutateGlobal(g, "owners", "add", "bad owner", "", false); err == nil {
+		t.Fatal("globaler owner mit Leerzeichen hätte fehlschlagen müssen")
+	}
+}
+
+func ptrS(s string) *string { return &s }

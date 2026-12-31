@@ -110,7 +110,7 @@ func requireMetaName(name string) error {
 	if name == "" {
 		return ErrEmptyName
 	}
-	return nil
+	return validateMetaName(name)
 }
 
 func metaLane(ctx context.Context, tx db.TxIface, projectID int64, op MetaOp) error {

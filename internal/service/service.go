@@ -165,9 +165,42 @@ func nullableTime(s sql.NullString) (*time.Time, error) {
 	return &t, nil
 }
 
+// validateOwner: Owner-Namen sind frei, aber markdown-kompatibel:
+// nur a-z, 0-9, _ und -. Kein §, : , @, Leerzeichen — sonst kippt das
+// §-Slot-Format beim Export.
+func validateOwner(name string) error {
+	if name == "" {
+		return nil
+	}
+	for _, r := range name {
+		ok := (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '_' || r == '-'
+		if !ok {
+			return vErr("Owner %q enthält ein verbotenes Zeichen — erlaubt sind a-z, 0-9, _ und - (kein §, :, @, Leerzeichen).", name)
+		}
+	}
+	return nil
+}
+
+// validateMetaName: Label-/Modul-/Prioritäts-Namen dürfen die Markdown-
+// Slots nicht kippen: kein §, :, @, eckige Klammern, kein Zeilenumbruch.
+func validateMetaName(name string) error {
+	if name == "" {
+		return nil
+	}
+	if strings.ContainsAny(name, "§:@[]\n") {
+		return vErr("Name %q enthält ein verbotenes Zeichen — erlaubt ist alles außer §, :, @, [ ] und Newline.", name)
+	}
+	return nil
+}
+
 // validateDescription trims and enforces the 1–255 rune rule.
+// § und : sind erlaubt (Beschreibung ist der letzte Slot und darf beides
+// enthalten); Zeilenumbrüche kippen das eine-Zeile-Format.
 func validateDescription(desc string) (string, error) {
 	desc = strings.TrimSpace(desc)
+	if strings.Contains(desc, "\n") {
+		return "", vErr("Beschreibung darf keine Zeilenumbrüche enthalten (eine Zeile pro Task).")
+	}
 	n := len([]rune(desc))
 	if n < 1 {
 		return "", vErr("Beschreibung ist Pflicht (1–255 Zeichen).")
