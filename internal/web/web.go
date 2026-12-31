@@ -254,13 +254,28 @@ func (s *Server) createProject(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		md := string(buf)
-		if name == "" {
-			for _, l := range strings.Split(md, "\n") {
-				if strings.HasPrefix(l, "# ") && !strings.HasPrefix(l, "## ") {
-					name = strings.TrimSpace(strings.TrimPrefix(l, "# "))
+		h1Name, h1Desc := "", ""
+		for _, l := range strings.Split(md, "\n") {
+			lt := strings.TrimSpace(l)
+			if h1Name == "" && strings.HasPrefix(lt, "# ") && !strings.HasPrefix(lt, "## ") {
+				h1Name = strings.TrimSpace(strings.TrimPrefix(lt, "# "))
+				for _, nl := range strings.Split(md, "\n") {
+					nt := strings.TrimSpace(nl)
+					if nt == "" || strings.HasPrefix(nt, "#") || strings.HasPrefix(nt, "- [") {
+						continue
+					}
+					h1Desc = nt
 					break
 				}
+				break
 			}
+		}
+		overwrite := r.FormValue("overwrite") == "1"
+		if overwrite {
+			// Übersteuerung gewählt: Formular ignorieren, Datei entscheidet
+			name, desc = h1Name, h1Desc
+		} else if name == "" {
+			name = h1Name
 		}
 		if name == "" {
 			name = "Import"
@@ -268,7 +283,7 @@ func (s *Server) createProject(w http.ResponseWriter, r *http.Request) {
 		// overwrite=1: bestehendes Projekt (gleicher Key aus H1/Name)
 		// nimmt den Import an; sonst wird bei Kollision umbenannt (neuer Key).
 		var p *service.Project
-		if r.FormValue("overwrite") == "1" {
+		if overwrite {
 			// bestehendes Projekt über abgeleiteten Key ODER gleichen Namen finden
 			all, aerr := s.svc.ListProjects(r.Context(), "created", "all")
 			if aerr == nil {
@@ -298,8 +313,8 @@ func (s *Server) createProject(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, ierr.Error(), statusFor(ierr))
 			return
 		}
-		// Formular-Werte übersteuern H1/Beschreibung aus der Markdown-Datei
-		if name != "" || desc != "" {
+		// Ohne Übersteuerung: Formular-Werte übersteuern H1/Beschreibung
+		if !overwrite && (name != "" || desc != "") {
 			if _, uerr := s.svc.UpdateProject(r.Context(), p.Key, name, desc, name != "", desc != ""); uerr != nil {
 				http.Error(w, uerr.Error(), statusFor(uerr))
 				return
