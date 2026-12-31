@@ -23,12 +23,27 @@ func TestMigrateTwice(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer d2.Close()
-	var n int
-	if err := d2.SQLDB().QueryRowContext(ctx, `SELECT COUNT(*) FROM schema_migrations`).Scan(&n); err != nil {
+	// Schema-Stand: tasks hat result, kein agent_report
+	rows, err := d2.SQLDB().QueryContext(ctx, `PRAGMA table_info(tasks)`)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if n != len(migrations) {
-		t.Fatalf("migrationen = %d, erwartet %d", n, len(migrations))
+	defer rows.Close()
+	hasResult, hasAgentReport := false, false
+	for rows.Next() {
+		var cid, notnull, pk int
+		var name, typ string
+		var dflt *string
+		rows.Scan(&cid, &name, &typ, &notnull, &dflt, &pk)
+		if name == "result" {
+			hasResult = true
+		}
+		if name == "agent_report" {
+			hasAgentReport = true
+		}
+	}
+	if !hasResult || hasAgentReport {
+		t.Fatalf("schema: result=%v agent_report=%v", hasResult, hasAgentReport)
 	}
 	// dritte Mal direkt auf dieselbe Datei, ohne vorheriges Schliessen
 	d3, err := Open(ctx, path)

@@ -91,16 +91,8 @@ func (d *DB) Tx(ctx context.Context, fn func(tx TxIface) error) error {
 	return nil
 }
 
-// Migrationen mit expliziten Versionen (nicht Index-basiert), damit alte
-// DBs (Versionen 1..14 aus der alten Liste) die neue v100-Migration
-// ausführen können. Sauberes Endschema: frische DBs entstehen aus den
-// CREATE-Statements v1..v10; v100 entfernt das historische agent_report
-// physisch aus alten DBs (und ist ein No-op auf neuen).
-type migration struct {
-	version int
-	stmt    string
-}
-
+// Das Schema: reine CREATE-Statements, bei jedem Start idempotent
+// durchlaufen (IF NOT EXISTS). Keine Versionshistorie, keine ALTERs.
 var schema = []string{
 	`CREATE TABLE IF NOT EXISTS projects (
 		id INTEGER PRIMARY KEY,
@@ -167,56 +159,13 @@ var schema = []string{
 	);`,
 }
 
-// migrations: Schema v1..v10 + v100 (agent_report aus alten DBs physisch
-// entfernen; auf neuen DBs ein tolerierter No-op).
-var migrations = func() []migration {
-	out := make([]migration, 0, len(schema)+1)
-	for i, s := range schema {
-		out = append(out, migration{version: i + 1, stmt: s})
-	}
-	return append(out, migration{version: 100, stmt: `ALTER TABLE tasks DROP COLUMN agent_report;`})
-}()
-
+// migrate stellt das Schema her: alle CREATE-Statements idempotent
+// ausführen. Bestehende Tabellen/Spalten bleiben unangetastet.
 func (d *DB) migrate(ctx context.Context) error {
-	if _, err := d.db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY)`); err != nil {
-		return fmt.Errorf("db: migration bootstrap: %w", err)
-	}
-	for _, m := range migrations {
-		var count int
-		if err := d.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM schema_migrations WHERE version = ?`, m.version).Scan(&count); err != nil {
-			return fmt.Errorf("db: migration check: %w", err)
-		}
-		if count > 0 {
-			continue
-		}
-		if err := d.Tx(ctx, func(tx TxIface) error {
-			_, err := tx.ExecContext(ctx, m.stmt)
-			// Toleranz für Schema-Historie: DROP auf nicht existenter Spalte
-			// (neue DB) und ADD auf existenter Spalte (alte DB) sind No-ops.
-			if err != nil && migrationIsNoop(m.stmt, err) {
-				err = nil
-			}
-			if err != nil {
-				return err
-			}
-			_, err = tx.ExecContext(ctx, `INSERT INTO schema_migrations (version) VALUES (?)`, m.version)
-			return err
-		}); err != nil {
-			return fmt.Errorf("db: migration %d: %w", m.version, err)
+	for _, stmt := range schema {
+		if _, err := d.db.ExecContext(ctx, stmt); err != nil {
+			return fmt.Errorf("db: schema: %w", err)
 		}
 	}
 	return nil
-}
-
-// migrationIsNoop erkennt die beiden Schema-Historie-Fälle, die kein Fehler
-// sind: DROP COLUMN auf fehlender Spalte, ADD COLUMN auf vorhandener Spalte.
-func migrationIsNoop(stmt string, err error) bool {
-	es := err.Error()
-	if strings.Contains(stmt, "DROP COLUMN") && strings.Contains(es, "no such column") {
-		return true
-	}
-	if strings.Contains(stmt, "ADD COLUMN") && strings.Contains(es, "duplicate column") {
-		return true
-	}
-	return false
 }

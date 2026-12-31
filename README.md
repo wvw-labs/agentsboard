@@ -47,8 +47,8 @@ Ergebnis abgenommen.
 go run ./cmd/server
 ```
 
-Die App legt bei leerer Datenbank automatisch alles an (Migrationen +
-Demo-freier Startzustand). Ohne Flags:
+Die App legt bei leerer Datenbank automatisch das komplette Schema an
+(reine CREATE-Statements, idempotent). Ohne Flags:
 
 - Web-UI auf `http://127.0.0.1:8080`
 - MCP unter `http://127.0.0.1:8080/mcp` (Streamable HTTP)
