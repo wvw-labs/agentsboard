@@ -128,6 +128,7 @@
           curBoard.innerHTML = freshBoard.innerHTML;
           initBoard();
           initLiveFilters();
+          reapplyLaneFocus();
           return;
         }
         // Andere Ansichten (Dashboard, Settings): kompletter Hauptbereich
@@ -259,8 +260,22 @@ function toggleLaneFocus(laneId) {
   }
 }
 
+var appliedFocus = null;
 function applyLaneFocus(board, laneId) {
   var lanes = board.querySelectorAll(".lane");
+  var want = laneId ? String(laneId) : "";
+  if (appliedFocus === want) {
+    // Zustand prüfen: schon korrekt? dann nichts tun (kein Flackern)
+    var ok = true;
+    lanes.forEach(function (l) {
+      var focused = l.dataset.laneId === want;
+      if (focused !== l.classList.contains("lane-focused")) ok = false;
+      var dispWant = want === "" || focused;
+      if ((l.style.display === "none") === dispWant) ok = false;
+    });
+    if (ok) return;
+  }
+  appliedFocus = want;
   if (!laneId) {
     lanes.forEach(function (l) { l.classList.remove("lane-focused"); l.style.display = ""; });
     return;
