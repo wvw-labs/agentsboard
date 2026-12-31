@@ -328,3 +328,14 @@ func derefI(p *int64) int64 {
 	return *p
 }
 
+
+// MarkdownTitle liefert den H1-Titel einer Markdown-Datei (leer wenn keiner).
+func MarkdownTitle(md string) string {
+	for _, l := range strings.Split(md, "\n") {
+		lt := strings.TrimSpace(l)
+		if strings.HasPrefix(lt, "# ") && !strings.HasPrefix(lt, "## ") {
+			return strings.TrimSpace(strings.TrimPrefix(lt, "# "))
+		}
+	}
+	return ""
+}

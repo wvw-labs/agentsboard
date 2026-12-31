@@ -204,6 +204,16 @@ var (
 // CreateProject creates a project with defaults (lanes, labels, modules,
 // priorities) in one transaction.
 func (s *Service) CreateProject(ctx context.Context, name, description string) (*Project, error) {
+	return s.createProject(ctx, name, "", description)
+}
+
+// CreateProjectKeyed legt ein Projekt mit festem Key an (für Importe,
+// bei denen der Ref-Name der Key werden soll).
+func (s *Service) CreateProjectKeyed(ctx context.Context, name, key, description string) (*Project, error) {
+	return s.createProject(ctx, name, key, description)
+}
+
+func (s *Service) createProject(ctx context.Context, name, keyOverride, description string) (*Project, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return nil, ErrEmptyName
@@ -211,9 +221,13 @@ func (s *Service) CreateProject(ctx context.Context, name, description string) (
 	description = strings.TrimSpace(description)
 	var created *Project
 	err := s.txNotify(ctx, func(tx db.TxIface) error {
-		key, err := uniqueKey(ctx, tx, name)
-		if err != nil {
-			return err
+		key := strings.TrimSpace(keyOverride)
+		if key == "" {
+			k, err := uniqueKey(ctx, tx, name)
+			if err != nil {
+				return err
+			}
+			key = k
 		}
 		now := fmtTime(time.Now())
 		res, err := tx.ExecContext(ctx,

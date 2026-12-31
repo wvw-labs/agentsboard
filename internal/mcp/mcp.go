@@ -144,7 +144,20 @@ func (r *registry) exportMarkdown(ctx context.Context, _ *sdk.CallToolRequest, i
 }
 
 func (r *registry) importMarkdown(ctx context.Context, _ *sdk.CallToolRequest, in importMarkdownIn) (*sdk.CallToolResult, any, error) {
-	res, err := r.svc.ImportMarkdown(ctx, in.Project, in.Markdown)
+	ref := in.Project
+	// Projekt existiert nicht: aus dem H1 der Markdown-Datei anlegen
+	if _, berr := r.svc.GetBoard(ctx, ref); berr != nil {
+		name := service.MarkdownTitle(in.Markdown)
+		if name == "" {
+			name = ref
+		}
+		p, cerr := r.svc.CreateProjectKeyed(ctx, name, ref, "")
+		if cerr != nil {
+			return nil, nil, cerr
+		}
+		ref = p.Key
+	}
+	res, err := r.svc.ImportMarkdown(ctx, ref, in.Markdown)
 	if err != nil {
 		return nil, nil, err
 	}
