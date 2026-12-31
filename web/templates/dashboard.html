@@ -43,7 +43,7 @@
 </div>
 
 <dialog id="project-dialog" data-testid="project-dialog" aria-labelledby="project-dialog-title">
-  <form method="post" action="/projects" enctype="multipart/form-data">
+  <form method="post" action="/projects" enctype="multipart/form-data" hx-post="/projects" hx-swap="none">
     <h2 id="project-dialog-title">{{i18n .Lang "dialog.projectTitle"}}</h2>
     <label for="project-name">{{i18n .Lang "dialog.name"}}</label>
     <input id="project-name" name="name" data-testid="project-name" value="{{.FormName}}">

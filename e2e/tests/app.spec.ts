@@ -454,7 +454,7 @@ test('Dashboard: Sortierung und Archivierung', async ({ cleanPage: page }) => {
   }
   await expect(page.getByTestId(`project-card-${firstId}`)).toHaveCount(0);
 
-  // Mit Checkbox wieder sichtbar
-  await page.getByTestId('dashboard-show-archived').check();
+  // Im Status-Select 'Archivierte Projekte' wieder sichtbar
+  await page.getByTestId('dashboard-archived-mode').selectOption('archived');
   await expect(page.getByTestId(`project-card-${firstId}`)).toBeVisible();
 });

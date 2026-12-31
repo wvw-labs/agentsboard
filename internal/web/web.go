@@ -329,6 +329,7 @@ func (s *Server) createProject(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, perr.Error(), http.StatusInternalServerError)
 			return
 		}
+		w.Header().Set("Hx-Refresh", "true")
 		s.renderFormError(w, r, "dashboard.html", fmt.Errorf("%s", i18n.T(s.lang(r), "dialog.needNameOrFile")), map[string]any{
 			"Title":     "Dashboard",
 			"Projects":  projects,
