@@ -57,6 +57,7 @@
       <option value="0" selected>{{i18n .Lang "dialog.importNew"}}</option>
       <option value="1">{{i18n .Lang "dialog.importOverwrite"}}</option>
     </select>
+    {{if .FormError}}<p class="error-banner" role="alert" data-testid="project-form-error">{{.FormError}}</p>{{end}}
     <div class="dialog-actions">
       <button type="button" class="btn ghost" onclick="document.getElementById('project-dialog').close()"><span class="btn-icon" aria-hidden="true">✕</span> {{i18n .Lang "dialog.cancel"}}</button>
       <button type="submit" class="btn primary" data-testid="project-create"><span class="btn-icon" aria-hidden="true">➕</span> {{i18n .Lang "dialog.create"}}</button>

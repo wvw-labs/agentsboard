@@ -286,9 +286,16 @@ func (s *Server) createProject(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if name == "" {
+		projects, perr := s.svc.ListProjects(r.Context(), "created", false)
+		if perr != nil {
+			http.Error(w, perr.Error(), http.StatusInternalServerError)
+			return
+		}
 		s.renderFormError(w, r, "dashboard.html", fmt.Errorf("%s", i18n.T(s.lang(r), "dialog.needNameOrFile")), map[string]any{
 			"Title":     "Dashboard",
-			"FormError": "Bitte Projektname angeben oder eine Markdown-Datei importieren.",
+			"Projects":  projects,
+			"Sort":      "created",
+			"FormError": i18n.T(s.lang(r), "dialog.needNameOrFile"),
 			"FormName":  name,
 			"FormDesc":  desc,
 		})
