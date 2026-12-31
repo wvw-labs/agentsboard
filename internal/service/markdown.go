@@ -81,28 +81,27 @@ func (s *Service) ExportMarkdown(ctx context.Context, ref string) (string, error
 			continue
 		}
 		for _, t := range ts {
-			sb.WriteString("- [" + markerForLane(l.Name) + "]")
-			sb.WriteString(" " + t.Key)
+			dueStr, ownerStr := "", t.Owner
 			if t.DueDate != nil {
-				fmt.Fprintf(&sb, " § %s", t.DueDate.Format("2006-01-02"))
+				dueStr = t.DueDate.Format("2006-01-02")
 			}
-			if t.Owner != "" {
-				fmt.Fprintf(&sb, " § @%s", t.Owner)
+			if ownerStr == "" {
+				ownerStr = "-"
 			}
-			meta := []string{}
+			sb.WriteString("- [" + markerForLane(l.Name) + "] " + t.Key + " § " + dueStr + " § @" + ownerStr + " § ")
+			labelStr, modStr, prioStr := "", "", ""
 			if t.LabelName != "" {
-				meta = append(meta, t.LabelName)
+				labelStr = t.LabelName
 			}
 			if t.ModuleName != "" {
-				meta = append(meta, t.ModuleName)
+				modStr = t.ModuleName
 			}
 			if t.PriorityName != "" && t.PriorityName != "none" {
-				meta = append(meta, t.PriorityName)
+				prioStr = t.PriorityName
 			}
-			if len(meta) > 0 {
-				fmt.Fprintf(&sb, " § %s", strings.Join(meta, "/"))
-			}
-			fmt.Fprintf(&sb, ": %s\n", t.Description)
+			// feste §-Slots: key, due, owner, label, modul, prio, description.
+			// ":" lebt nur in der Beschreibung (Titel: Beschreibung).
+			fmt.Fprintf(&sb, "%s § %s § %s § %s\n", labelStr, modStr, prioStr, t.Description)
 			if t.Result != "" {
 				fmt.Fprintf(&sb, "  - result: %s\n", t.Result)
 			}
@@ -184,59 +183,46 @@ func (s *Service) ImportMarkdown(ctx context.Context, ref, md string) (ImportRes
 			// Marker bleibt Doku.
 			l = lane
 		}
-		// §-Feldtrenner normalisieren, damit Meta/Beschreibung sauber parsen
-		rest = strings.ReplaceAll(rest, "§", " ")
-		key := ""
-		if km := mdKey.FindString(rest); km != "" {
-			key = km
-			rest = strings.TrimSpace(strings.TrimPrefix(rest, km))
+		// feste §-Slots: key, due, owner, label, modul, prio, description.
+		// Der Doppelpunkt gehört ausschliesslich in die Beschreibung
+		// (Titel: Beschreibung) und wird hier nicht als Trenner benutzt.
+		chunks := strings.Split(rest, "§")
+		get := func(i int) string {
+			if i < len(chunks) {
+				return strings.TrimSpace(chunks[i])
+			}
+			return ""
 		}
+		key := mdKey.FindString(get(0))
 		var due *time.Time
-		if dm := mdDue.FindStringSubmatch(rest); dm != nil {
-			t, err := time.Parse("2006-01-02", dm[1])
-			if err == nil {
+		if dm := mdDue.FindStringSubmatch(get(1)); dm != nil {
+			if t, err := time.Parse("2006-01-02", dm[1]); err == nil {
 				due = &t
 			}
-			rest = strings.Replace(rest, dm[1], "", 1)
 		}
-		owner := ""
-		if om := mdOwner.FindStringSubmatch(rest); om != nil {
-			owner = om[1]
-			rest = strings.Replace(rest, om[0], "", 1)
+		ownerName := ""
+		if om := mdOwner.FindStringSubmatch(get(2)); om != nil && om[1] != "-" {
+			ownerName = om[1]
 		}
-		meta := ""
-		desc := ""
-		if mm := mdMetaColon.FindStringSubmatch(strings.TrimLeft(rest, " ")); mm != nil {
-			meta = mm[1]
-			desc = strings.TrimSpace(mm[2])
-		} else {
-			desc = strings.TrimSpace(strings.TrimLeft(rest, "§—: ,-"))
-		}
+		labelStr, modStr, prioStr := get(3), get(4), get(5)
+		desc := strings.Join(chunks[min(6, len(chunks)):], "§")
+		desc = strings.TrimSpace(desc)
 		if desc == "" && key != "" {
 			desc = key
 		}
 		var labelID, moduleID, prioID *int64
-		if meta != "" {
-			parts := strings.Split(meta, "/")
-			if len(parts) >= 1 {
-				if id, ok := labelIDs[parts[0]]; ok {
-					labelID = &id
-				}
-			}
-			if len(parts) >= 2 {
-				if id, ok := modIDs[parts[1]]; ok {
-					moduleID = &id
-				}
-			}
-			if len(parts) >= 3 {
-				if id, ok := prioIDs[parts[2]]; ok {
-					prioID = &id
-				}
-			}
+		if id, ok := labelIDs[labelStr]; labelStr != "" && ok {
+			labelID = &id
+		}
+		if id, ok := modIDs[modStr]; modStr != "" && ok {
+			moduleID = &id
+		}
+		if id, ok := prioIDs[prioStr]; prioStr != "" && ok {
+			prioID = &id
 		}
 		if existing, ok := byKey[key]; ok {
 			_ = existing
-			u := TaskUpdate{Description: &desc, Owner: &owner, DueDate: due, Result: nil}
+			u := TaskUpdate{Description: &desc, Owner: &ownerName, DueDate: due, Result: nil}
 			if labelID != nil {
 				u.LabelID = labelID
 			}
@@ -254,7 +240,7 @@ func (s *Service) ImportMarkdown(ctx context.Context, ref, md string) (ImportRes
 			res.Updated++
 			lastImported = key
 		} else if key != "" {
-			t, err := s.CreateTask(ctx, ref, desc, "", owner, derefI(labelID), derefI(moduleID), derefI(prioID), due, l)
+			t, err := s.CreateTask(ctx, ref, desc, "", ownerName, derefI(labelID), derefI(moduleID), derefI(prioID), due, l)
 			if err != nil {
 				return res, fmt.Errorf("%s: %w", key, err)
 			}
