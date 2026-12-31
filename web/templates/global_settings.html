@@ -1,6 +1,6 @@
 <section class="settings-section" data-testid="settings-global-owners">
   <h2>{{i18n .Lang "settings.agentNames"}}</h2>
-  <p class="muted">{{i18n .Lang "settings.agentNamesDesc"}}</p>
+  <div class="owners-split">
   <ul class="meta-list">
     {{range .Global.Owners}}
     <li data-testid="global-owner-row-{{.}}">
@@ -9,7 +9,7 @@
         <button type="button" class="btn small ghost" data-testid="global-owner-copy-{{.}}"
                 onclick="copyAgentURL('{{.}}')" title="{{i18n $.Lang "settings.copyURL"}}"><span class="btn-icon" aria-hidden="true">📋</span></button>
         <button type="button" class="btn small danger" data-testid="global-owner-delete-{{.}}"
-                onclick="openOwnerDelete('global', '{{.}}')"><span class="btn-icon" aria-hidden="true">🗑️</span> {{i18n $.Lang "settings.remove"}}</button>
+                onclick="openOwnerDelete('global', '{{.}}')" title="{{i18n $.Lang "settings.remove"}}"><span class="btn-icon" aria-hidden="true">🗑️</span></button>
       </span>
     </li>
     {{else}}
@@ -21,9 +21,11 @@
     <input type="hidden" name="action" value="add">
     <input type="text" name="name" placeholder="{{i18n .Lang "settings.newOwner"}}" aria-label="{{i18n .Lang "settings.newOwner"}}" data-testid="global-owner-new">
     <span class="row-actions">
-      <button type="submit" class="btn small primary" data-testid="global-owner-add"><span class="btn-icon" aria-hidden="true">➕</span> {{i18n $.Lang "settings.add"}}</button>
+      <button type="submit" class="btn small primary" data-testid="global-owner-add" title="{{i18n $.Lang "settings.add"}}"><span class="btn-icon" aria-hidden="true">➕</span></button>
     </span>
   </form>
+  <p class="muted">{{i18n .Lang "settings.agentNamesDesc"}}</p>
+  </div>
 </section>
 
 <section class="settings-section settings-defaults" data-testid="settings-global-defaults">

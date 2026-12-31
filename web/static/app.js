@@ -204,7 +204,8 @@ function copyAgentURL(name) {
 function openOwnerDelete(scope, name) {
   var dlg = document.getElementById("owner-delete-dialog");
   if (!dlg) return;
-  document.getElementById("od-section").value = scope === "project" ? "owners" : "owners";
+  var odSection = document.getElementById("od-section");
+  if (odSection) odSection.value = "owners";
   document.getElementById("od-name").value = name;
   var pidMatch = location.pathname.match(/projects\/(\d+)/);
   document.getElementById("od-pid").value = scope === "project" && pidMatch ? pidMatch[1] : "";
@@ -245,21 +246,46 @@ function openOwnerDelete(scope, name) {
 function toggleLaneFocus(laneId) {
   var board = document.querySelector(".board");
   if (!board) return;
+  var pid = (location.pathname.match(/projects\/(\d+)/) || [])[1] || "0";
+  var key = "ab-lane-focus-" + pid;
+  var current = sessionStorage.getItem(key);
+  if (String(current) === String(laneId)) {
+    sessionStorage.removeItem(key);
+    applyLaneFocus(board, "");
+  } else {
+    sessionStorage.setItem(key, String(laneId));
+    applyLaneFocus(board, laneId);
+  }
+}
+
+function applyLaneFocus(board, laneId) {
   var lanes = board.querySelectorAll(".lane");
-  var focused = board.dataset.focusLane;
-  lanes.forEach(function (l) { l.classList.remove("lane-focused"); l.style.display = ""; });
-  if (focused === String(laneId)) {
-    delete board.dataset.focusLane;
+  if (!laneId) {
+    lanes.forEach(function (l) { l.classList.remove("lane-focused"); l.style.display = ""; });
     return;
   }
-  board.dataset.focusLane = String(laneId);
   lanes.forEach(function (l) {
     if (l.dataset.laneId === String(laneId)) {
       l.classList.add("lane-focused");
+      l.style.display = "";
     } else {
       l.style.display = "none";
     }
   });
+}
+
+// Nach SSE-Refresh: Lane-Focus wieder anwenden
+function reapplyLaneFocus() {
+  var board = document.querySelector(".board");
+  if (!board) return;
+  var pid = (location.pathname.match(/projects\/(\d+)/) || [])[1] || "0";
+  var f = sessionStorage.getItem("ab-lane-focus-" + pid);
+  if (f) applyLaneFocus(board, f);
+}
+if (typeof window !== "undefined") {
+  document.addEventListener("DOMContentLoaded", reapplyLaneFocus);
+  window.addEventListener("hx-afterSwap", reapplyLaneFocus);
+  setInterval(reapplyLaneFocus, 5000);
 }
 
 // --- Filter-Bar: search-clear ---

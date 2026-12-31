@@ -91,7 +91,7 @@ func TestSeeding(t *testing.T) {
 	if len(b.Lanes) != 5 {
 		t.Fatalf("Lanes = %d", len(b.Lanes))
 	}
-	names := []string{"Backlog", "Offen", "In Bearbeitung", "Review", "Abgeschlossen"}
+	names := []string{"Backlog", "Offen", "In Arbeit", "Review", "Abgeschlossen"}
 	for i, l := range b.Lanes {
 		if l.Name != names[i] {
 			t.Fatalf("Lane %d = %q", i, l.Name)
@@ -559,7 +559,7 @@ func TestNormalizeLanesKeepsTasksInOwnProject(t *testing.T) {
 	if _, err := s.CreateTask(ctx, p1.Key, "A-Task", "", "", 0, 0, 0, nil, "Offen"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.CreateTask(ctx, p2.Key, "B-Task", "", "", 0, 0, 0, nil, "In Bearbeitung"); err != nil {
+	if _, err := s.CreateTask(ctx, p2.Key, "B-Task", "", "", 0, 0, 0, nil, "In Arbeit"); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.NormalizeLanes(ctx); err != nil {
@@ -570,7 +570,7 @@ func TestNormalizeLanesKeepsTasksInOwnProject(t *testing.T) {
 	if len(b1.Tasks) != 1 || b1.Tasks[0].ProjectID != p1.ID || b1.Tasks[0].LaneName != "Offen" {
 		t.Fatalf("alpha: %+v", b1.Tasks)
 	}
-	if len(b2.Tasks) != 1 || b2.Tasks[0].ProjectID != p2.ID || b2.Tasks[0].LaneName != "In Bearbeitung" {
+	if len(b2.Tasks) != 1 || b2.Tasks[0].ProjectID != p2.ID || b2.Tasks[0].LaneName != "In Arbeit" {
 		t.Fatalf("beta: %+v", b2.Tasks)
 	}
 }

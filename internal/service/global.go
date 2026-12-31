@@ -42,6 +42,11 @@ func DefaultGlobalSettings() GlobalSettings {
 		Owners:   []string{"alice", "bob", "carol", "mira", "bonsai", "james", "picasso"},
 		Language: "de",
 	}
+	for i, l := range g.Lanes {
+		if l.Name == "In Bearbeitung" {
+			g.Lanes[i].Name = "In Arbeit"
+		}
+	}
 	for _, l := range defaultLanes {
 		g.Lanes = append(g.Lanes, GlobalLane{Name: l.name, IsDone: l.isDone})
 	}

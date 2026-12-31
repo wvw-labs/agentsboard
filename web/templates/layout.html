@@ -15,12 +15,14 @@
 <header class="topbar">
   <a class="brand" href="/">📋 AgentsBoard</a>
 
-  <a href="/settings" class="btn ghost icon-only" data-testid="global-settings-link" title="{{i18n .Lang "nav.global"}}"><span class="btn-icon" aria-hidden="true">⚙️</span></a>
-  <select id="lang-switch" class="lang-switch" aria-label="{{i18n .Lang "settings.language"}}" data-testid="lang-switch" onchange="switchLanguage(this.value)">
-    <option value="de" {{if eq .Lang "de"}}selected{{end}}>DE</option>
-    <option value="en" {{if eq .Lang "en"}}selected{{end}}>EN</option>
-  </select>
-  <button id="theme-toggle" class="btn ghost icon-only" type="button" aria-label="{{i18n .Lang "theme.toggle"}}" data-testid="theme-toggle"><span class="btn-icon" aria-hidden="true">🌓</span></button>
+  <span class="header-right">
+    <a href="/settings" class="btn ghost icon-only" data-testid="global-settings-link" title="{{i18n .Lang "nav.global"}}"><span class="btn-icon" aria-hidden="true">⚙️</span></a>
+    <select id="lang-switch" class="lang-switch" aria-label="{{i18n .Lang "settings.language"}}" data-testid="lang-switch" onchange="switchLanguage(this.value)">
+      <option value="de" {{if eq .Lang "de"}}selected{{end}}>DE</option>
+      <option value="en" {{if eq .Lang "en"}}selected{{end}}>EN</option>
+    </select>
+    <button id="theme-toggle" class="btn ghost icon-only" type="button" aria-label="{{i18n .Lang "theme.toggle"}}" data-testid="theme-toggle"><span class="btn-icon" aria-hidden="true">🌓</span></button>
+  </span>
 </header>
 <main class="main">
 {{.Body}}

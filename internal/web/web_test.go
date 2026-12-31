@@ -108,7 +108,7 @@ func TestDashboardAndProjectFlow(t *testing.T) {
 	// Board
 	res = do(t, ts, "GET", "/projects/1", nil, nil)
 	body = mustBody(t, res)
-	if res.StatusCode != 200 || !strings.Contains(body, "Offen") || !strings.Contains(body, "In Bearbeitung") || !strings.Contains(body, "Review") {
+	if res.StatusCode != 200 || !strings.Contains(body, "Offen") || !strings.Contains(body, "In Arbeit") || !strings.Contains(body, "Review") {
 		t.Fatalf("board: %d", res.StatusCode)
 	}
 

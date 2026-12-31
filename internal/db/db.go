@@ -169,5 +169,7 @@ func (d *DB) migrate(ctx context.Context) error {
 	}
 	// Historische Spalte aus alten DBs killing: tolerant, No-op auf neuen.
 	_, _ = d.db.ExecContext(ctx, `ALTER TABLE tasks DROP COLUMN agent_report`)
+	// Lane umbenannt: "In Bearbeitung" -> "In Arbeit"
+	_, _ = d.db.ExecContext(ctx, `UPDATE lanes SET name = 'In Arbeit' WHERE name = 'In Bearbeitung'`)
 	return nil
 }

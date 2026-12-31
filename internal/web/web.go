@@ -549,6 +549,12 @@ func (s *Server) updateSettings(w http.ResponseWriter, r *http.Request) {
 		}
 	case "owners":
 		owners := r.Form["owner"]
+		if form("action") == "add_one" && form("name") == "" {
+			// "-" gewählt: nichts tun, Liste bleibt
+			w.Header().Set("Hx-Refresh", "true")
+			w.WriteHeader(http.StatusOK)
+			return
+		}
 		if form("action") == "add_one" && form("name") != "" {
 			cur, oerr := s.svc.ProjectOwners(r.Context(), parseInt64(pid))
 			if oerr != nil {

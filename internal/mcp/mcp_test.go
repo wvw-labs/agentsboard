@@ -317,7 +317,7 @@ func TestToolErrorsAreHelpful(t *testing.T) {
 	if !res.IsError {
 		t.Fatal(" ungültiges datum akzeptiert")
 	}
-	// Pflicht-Lanes (Offen/In Bearbeitung/Review/Abgeschlossen) sind nicht löschbar
+	// Pflicht-Lanes (Offen/In Arbeit/Review/Abgeschlossen) sind nicht löschbar
 	board := callOK(t, cs, "get_project_board", map[string]any{"project": p["key"]})
 	lanes := board["lanes"].([]any)
 	if len(lanes) != 5 {

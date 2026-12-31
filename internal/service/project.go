@@ -92,7 +92,7 @@ func (s *Service) GetProject(ctx context.Context, ref string) (*Project, error) 
 var RequiredLanes = []struct {
 	name   string
 	isDone bool
-}{{"Offen", false}, {"In Bearbeitung", false}, {"Review", false}, {"Abgeschlossen", true}}
+}{{"Offen", false}, {"In Arbeit", false}, {"Review", false}, {"Abgeschlossen", true}}
 
 // BacklogLane ist die immer erste Lane und fällt aus den Workflow-
 // Automatismen raus (zählt weder zu "offen" noch zu "erledigt").
@@ -180,7 +180,7 @@ var (
 	defaultLanes = []struct {
 		name   string
 		isDone bool
-	}{{"Offen", false}, {"In Bearbeitung", false}, {"Review", false}, {"Abgeschlossen", true}}
+	}{{"Offen", false}, {"In Arbeit", false}, {"Review", false}, {"Abgeschlossen", true}}
 	defaultLabels = []Label{
 		{Name: "task", Color: "#3b82f6"},
 		{Name: "bug", Color: "#ef4444"},

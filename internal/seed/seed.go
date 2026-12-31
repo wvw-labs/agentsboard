@@ -67,10 +67,10 @@ func Run(ctx context.Context, svc *service.Service) error {
 	}
 
 	if err := mk("WEBSIT", "Website Relaunch", []task{
-		{"Hero-Section mit neuem Design bauen", "alice", "feature", "high", "In Bearbeitung", "frontend", "Design in Figma freigegeben, Umsetzung läuft", 20},
-		{"Kontaktformular sendet doppelt", "bob", "bug", "urgent", "In Bearbeitung", "backend", "Behoben: doppelte Submit-Handler zusammengeführt", -10},
+		{"Hero-Section mit neuem Design bauen", "alice", "feature", "high", "In Arbeit", "frontend", "Design in Figma freigegeben, Umsetzung läuft", 20},
+		{"Kontaktformular sendet doppelt", "bob", "bug", "urgent", "In Arbeit", "backend", "Behoben: doppelte Submit-Handler zusammengeführt", -10},
 		{"SEO: Meta-Tags und Sitemap", "carol", "doc", "medium", "Offen", "frontend", "", 14},
-		{"Nav-Menü responsive umbauen", "alice", "task", "medium", "In Bearbeitung", "frontend", "", 7},
+		{"Nav-Menü responsive umbauen", "alice", "task", "medium", "In Arbeit", "frontend", "", 7},
 		{"Bilder-Kompression für LCP", "dave", "feature", "low", "Review", "frontend", "WebP-Pipeline läuft, −40 % Ladezeit", 21},
 		{"Footer mit Newsletter-Formular", "bob", "task", "low", "Offen", "frontend", "", 0},
 		{"Alte Landingpage umziehen", "carol", "task", "medium", "Abgeschlossen", "backend", "301-Redirects stehen, alte URL leitet", -30},
@@ -84,9 +84,9 @@ func Run(ctx context.Context, svc *service.Service) error {
 	}
 	if err := mk("MOBILE", "Mobile App", []task{
 		{"Login mit OAuth", "dave", "feature", "high", "Offen", "backend", "", 14},
-		{"Push-Notifications einbauen", "carol", "task", "medium", "In Bearbeitung", "backend", "FCM + APNs integriert, Rollout startet", 21},
+		{"Push-Notifications einbauen", "carol", "task", "medium", "In Arbeit", "backend", "FCM + APNs integriert, Rollout startet", 21},
 		{"Crash-Reporting", "bob", "bug", "high", "Review", "backend", "Sentry-Anbindung im Review", 7},
-		{"Offline-Modus für Bestellungen", "mira", "feature", "urgent", "In Bearbeitung", "database", "SQLite-Cache läuft, Sync offen", -5},
+		{"Offline-Modus für Bestellungen", "mira", "feature", "urgent", "In Arbeit", "database", "SQLite-Cache läuft, Sync offen", -5},
 		{"Onboarding-Karussell", "bonsai", "task", "low", "Offen", "frontend", "", 28},
 		{"Biometrischer Login", "james", "feature", "medium", "Backlog", "backend", "", 35},
 		{"App-Icons für alle Größen", "picasso", "task", "low", "Review", "frontend", "", 12},
@@ -98,13 +98,13 @@ func Run(ctx context.Context, svc *service.Service) error {
 		return err
 	}
 	if err := mk("TAPLIS", "Taplist Manager", []task{
-		{"SQL-Schema für Zapfanlagen", "mira", "task", "high", "In Bearbeitung", "database", "Schema v2 steht, Migrationen laufen", 10},
+		{"SQL-Schema für Zapfanlagen", "mira", "task", "high", "In Arbeit", "database", "Schema v2 steht, Migrationen laufen", 10},
 		{"TV-Output: Chalkboard-Theme", "bonsai", "feature", "medium", "Review", "frontend", "", 17},
 		{"Stripe-Webhooks für Abo", "james", "task", "urgent", "Offen", "backend", "", -2},
 		{"Druck-PDF fürs Papiermenü", "picasso", "task", "low", "Backlog", "frontend", "", 24},
 		{"Keg-Queue Dashboard", "mira", "feature", "medium", "Abgeschlossen", "frontend", "Tap-Dashboard live, Pour-Tracking läuft", -12},
 		{"Onboarding-Tour", "carol", "doc", "low", "Backlog", "frontend", "", 31},
-		{"REST-API für Zapf-Zähler", "bob", "task", "high", "In Bearbeitung", "backend", "", 13},
+		{"REST-API für Zapf-Zähler", "bob", "task", "high", "In Arbeit", "backend", "", 13},
 		{"Mehrsprachige Menüs (DE/EN)", "alice", "feature", "medium", "Offen", "frontend", "", 26},
 		{"Websocket-Live-Updates für Taps", "dave", "task", "medium", "Review", "backend", "Socket läuft, Reconnect offen", 20},
 		{"Backup der Stammdaten", "james", "task", "low", "Abgeschlossen", "database", "Nächtliches pg_dump + S3", 33},
@@ -112,13 +112,13 @@ func Run(ctx context.Context, svc *service.Service) error {
 		return err
 	}
 	if err := mk("DATAPI", "Data Pipeline", []task{
-		{"Kafka-Cluster aufsetzen", "bob", "task", "urgent", "In Bearbeitung", "database", "3 Broker laufen, Topics angelegt", 9},
-		{"CDC aus PostgreSQL", "mira", "feature", "high", "In Bearbeitung", "database", "Dezium läuft, Snapshot offen", 16},
+		{"Kafka-Cluster aufsetzen", "bob", "task", "urgent", "In Arbeit", "database", "3 Broker laufen, Topics angelegt", 9},
+		{"CDC aus PostgreSQL", "mira", "feature", "high", "In Arbeit", "database", "Dezium läuft, Snapshot offen", 16},
 		{"dbt-Modelle für Revenue", "carol", "task", "medium", "Offen", "database", "", 23},
 		{"Data-Quality-Tests", "dave", "task", "high", "Review", "backend", "Great-Expectations-Suite in CI", 12},
 		{"Airflow-DAGs für ETL", "james", "task", "medium", "Backlog", "backend", "", 19},
 		{"Schema-Registry einführen", "alice", "feature", "medium", "Backlog", "backend", "", 27},
-		{"Realtime-Dashboard für Ops", "bonsai", "feature", "high", "In Bearbeitung", "frontend", "Grafana-Boards live, Alerts offen", -4},
+		{"Realtime-Dashboard für Ops", "bonsai", "feature", "high", "In Arbeit", "frontend", "Grafana-Boards live, Alerts offen", -4},
 		{"PII-Redaction in Stages", "picasso", "task", "urgent", "Offen", "database", "", -1},
 		{"Cost-Tracking pro Pipeline", "carol", "task", "low", "Backlog", "database", "", 30},
 		{"Runbook für Backfills", "mira", "doc", "medium", "Abgeschlossen", "frontend", "Runbook geschrieben, Team geschult", 21},
@@ -127,9 +127,9 @@ func Run(ctx context.Context, svc *service.Service) error {
 		return err
 	}
 	if err := mk("DESSYS", "Design System", []task{
-		{"Tokens: Farben + Typografie", "alice", "feature", "high", "In Bearbeitung", "frontend", "Tokens v1 in Figma + CSS-Vars", 8},
+		{"Tokens: Farben + Typografie", "alice", "feature", "high", "In Arbeit", "frontend", "Tokens v1 in Figma + CSS-Vars", 8},
 		{"Button-Komponente", "bonsai", "task", "medium", "Review", "frontend", "Alle Varianten in Storybook", 6},
-		{"Form-Components", "carol", "task", "high", "In Bearbeitung", "frontend", "", 15},
+		{"Form-Components", "carol", "task", "high", "In Arbeit", "frontend", "", 15},
 		{"Dark-Theme-Tokens", "dave", "feature", "medium", "Offen", "frontend", "", 22},
 		{"Icon-Set (48 Icons)", "picasso", "task", "low", "Abgeschlossen", "frontend", "48 Icons als SVG-Sprite", 18},
 		{"Documentation-Seite", "james", "doc", "medium", "Backlog", "frontend", "", 25},

@@ -285,3 +285,17 @@ a.project-card:hover { border-color: var(--accent); }
 /* Icon-only Buttons + Sprach-Switch */
 .btn.icon-only { padding: 0.35rem 0.5rem; }
 .lang-switch { margin-left: auto; }
+
+/* Header rechts: Settings + Sprache + Theme, gleiche Grösse */
+.header-right { margin-left: auto; display: flex; align-items: center; gap: .4rem; }
+.header-right .btn.icon-only { padding: .3rem .5rem; }
+.header-right .lang-switch { height: 1.9rem; }
+
+/* Agent-Namen: Tabelle links, Erklärung rechts (50/50) */
+.owners-split { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; align-items: start; }
+@media (max-width: 900px) { .owners-split { grid-template-columns: 1fr; } }
+.owners-split .meta-list { margin: 0; }
+
+/* Lane-Head: Titel links, Actions rechts oben */
+.lane-head { display: flex; justify-content: space-between; align-items: flex-start; gap: .5rem; }
+.lane-actions { display: flex; gap: .25rem; flex-shrink: 0; }

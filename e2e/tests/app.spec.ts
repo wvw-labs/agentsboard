@@ -24,7 +24,7 @@ test('Projekt anlegen und Defaults sehen', async ({ cleanPage: page }) => {
   await expect(page.getByTestId('board')).toBeVisible();
 
   // Lanes-Defaults: Backlog + 4 Workflow-Lanes
-  for (const name of ['Backlog', 'Offen', 'In Bearbeitung', 'Review', 'Abgeschlossen']) {
+  for (const name of ['Backlog', 'Offen', 'In Arbeit', 'Review', 'Abgeschlossen']) {
     await expect(page.locator('.lane', { has: page.getByRole('heading', { name: new RegExp('^' + name) }) }).first()).toBeVisible();
   }
   // Einstellungen: keine Lane-Sektion mehr (Lanes sind fix)
@@ -282,7 +282,7 @@ test('Dashboard-Zahlen', async ({ cleanPage: page }) => {
   await page.getByTestId('task-save').click();
   await expect(page.locator('.card', { hasText: 'Offener Task' })).toBeVisible();
 
-  await page.locator('[data-testid^="lane-add-"]').nth(2).click(); // Lane 3 (In Bearbeitung)
+  await page.locator('[data-testid^="lane-add-"]').nth(2).click(); // Lane 3 (In Arbeit)
   await page.getByTestId('task-description').fill('Erledigter Task');
   await page.getByTestId('task-save').click();
   await expect(page.locator('.card', { hasText: 'Erledigter Task' })).toBeVisible();

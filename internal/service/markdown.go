@@ -21,7 +21,7 @@ import (
 //	- [marker] KEY § due YYYY-MM-DD § @owner § label/module/priority — Beschreibung
 //	  - result: Übergabe-Notiz
 //
-// Marker: [-] Backlog, [ ] Offen, [+] In Bearbeitung, [~] Review, [x] Abgeschlossen.
+// Marker: [-] Backlog, [ ] Offen, [+] In Arbeit, [~] Review, [x] Abgeschlossen.
 
 var laneMarkers = []struct {
 	lane   string
@@ -29,7 +29,7 @@ var laneMarkers = []struct {
 }{
 	{BacklogLane, "-"},
 	{"Offen", " "},
-	{"In Bearbeitung", "+"},
+	{"In Arbeit", "+"},
 	{"Review", "~"},
 	{"Abgeschlossen", "x"},
 }
