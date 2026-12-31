@@ -308,3 +308,12 @@ a.project-card:hover { border-color: var(--accent); }
 /* Agent-Zeilen: Chip links, Actions rechts am Rand */
 .owners-left .meta-list li { display: flex; align-items: center; gap: .5rem; }
 .owners-left .meta-list li .row-actions { margin-left: auto; display: flex; gap: .25rem; }
+
+/* Einheitliche Steuerungshöhe: Filter-Felder, Reset-Button, Header-Icons, Sprach-Select */
+:root { --ctl-h: 2rem; }
+select, input, .btn.small, .btn.icon-only { min-height: var(--ctl-h); box-sizing: border-box; }
+.filter-bar .btn { height: var(--ctl-h); padding: 0 .55rem; }
+.header-right { align-items: center; }
+.header-right .btn.icon-only { height: var(--ctl-h); padding: 0 .55rem; }
+.header-right .lang-switch { height: var(--ctl-h); }
+.filter-bar select, .filter-bar input[type=search] { height: var(--ctl-h); padding: 0 .55rem; }
