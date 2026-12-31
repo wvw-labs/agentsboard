@@ -749,3 +749,43 @@ Das ist Müll, wird ignoriert.
 		}
 	}
 }
+
+func TestImportBothMetaDialects(t *testing.T) {
+	s, ctx := newSvc(t)
+	p := mustCreate(t, s, ctx, "Dialects")
+	md := `# Dialects
+
+Test
+
+## Offen
+
+- [ ] TAPLIS-23 § 2027-01-14 § @bob § task/backend/high: Produktion: MTA konfigurieren
+- [ ] TAPLIS-8§2027-01-26§@alice§feature/frontend/medium§ Mehrsprachige Menüs (DE/EN)
+`
+	res, err := s.ImportMarkdown(ctx, p.Key, md)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Created != 2 {
+		t.Fatalf("created = %d", res.Created)
+	}
+	b, _ := s.GetBoard(ctx, p.Key)
+	byDesc := map[string]Task{}
+	for _, tk := range b.Tasks {
+		byDesc[tk.Description] = tk
+	}
+	a, ok := byDesc["Produktion: MTA konfigurieren"]
+	if !ok {
+		t.Fatalf("dialect 1 fehlt: %+v", b.Tasks)
+	}
+	if a.Owner != "bob" || a.LabelName != "task" || a.ModuleName != "backend" || a.PriorityName != "high" {
+		t.Fatalf("dialect 1: %+v", a)
+	}
+	c, ok := byDesc["Mehrsprachige Menüs (DE/EN)"]
+	if !ok {
+		t.Fatalf("dialect 2 fehlt: %+v", b.Tasks)
+	}
+	if c.Owner != "alice" || c.LabelName != "feature" || c.ModuleName != "frontend" || c.PriorityName != "medium" {
+		t.Fatalf("dialect 2: %+v", c)
+	}
+}

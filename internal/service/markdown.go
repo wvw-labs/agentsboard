@@ -238,9 +238,30 @@ func (s *Service) ImportMarkdown(ctx context.Context, ref, md string) (ImportRes
 		if om := mdOwner.FindStringSubmatch(get(2)); om != nil && om[1] != "-" {
 			ownerName = om[1]
 		}
-		labelStr, modStr, prioStr := get(3), get(4), get(5)
-		desc := strings.Join(chunks[min(6, len(chunks)):], "§")
-		desc = strings.TrimSpace(desc)
+		// Meta in zwei Dialekten: separate Slots (label § modul § prio § desc)
+		// oder kombinierter Slot (label/modul/prio[: desc]).
+		var labelStr, modStr, prioStr, desc string
+		if strings.Contains(get(3), "/") {
+			parts := strings.SplitN(get(3), "/", 3)
+			labelStr = parts[0]
+			if len(parts) > 1 {
+				modStr = parts[1]
+			}
+			if len(parts) > 2 {
+				if i := strings.Index(parts[2], ":"); i >= 0 {
+					prioStr = strings.TrimSpace(parts[2][:i])
+					desc = strings.TrimSpace(parts[2][i+1:])
+				} else {
+					prioStr = parts[2]
+				}
+			}
+			if desc == "" && len(chunks) > 4 {
+				desc = strings.TrimSpace(strings.Join(chunks[4:], "§"))
+			}
+		} else {
+			labelStr, modStr, prioStr = get(3), get(4), get(5)
+			desc = strings.TrimSpace(strings.Join(chunks[min(6, len(chunks)):], "§"))
+		}
 		if key == "" {
 			// ohne Key ist die ganze Zeile die Beschreibung
 			desc = strings.TrimSpace(strings.Join(chunks, "§"))
