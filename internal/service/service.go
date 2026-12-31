@@ -212,6 +212,9 @@ func validateDescription(desc string) (string, error) {
 }
 
 // deriveKey builds a 2–6 char uppercase alphanumeric key from a project name.
+// DeriveKey exportiert die Key-Ableitung für Übersteuerungs-Logik.
+func DeriveKey(name string) string { return deriveKey(name) }
+
 func deriveKey(name string) string {
 	var b strings.Builder
 	for _, r := range strings.ToUpper(name) {

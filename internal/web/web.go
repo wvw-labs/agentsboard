@@ -269,8 +269,21 @@ func (s *Server) createProject(w http.ResponseWriter, r *http.Request) {
 		// nimmt den Import an; sonst wird bei Kollision umbenannt (neuer Key).
 		var p *service.Project
 		if r.FormValue("overwrite") == "1" {
-			if b, berr := s.svc.GetBoard(r.Context(), name); berr == nil {
-				p = &b.Project
+			// bestehendes Projekt über abgeleiteten Key ODER gleichen Namen finden
+			all, aerr := s.svc.ListProjects(r.Context(), "created", "all")
+			if aerr == nil {
+				want := service.DeriveKey(name)
+				for i := range all {
+					if all[i].Key == want || strings.EqualFold(all[i].Name, name) {
+						p = &all[i]
+						break
+					}
+				}
+			}
+			if p == nil {
+				if b, berr := s.svc.GetBoard(r.Context(), name); berr == nil {
+					p = &b.Project
+				}
 			}
 		}
 		if p == nil {
