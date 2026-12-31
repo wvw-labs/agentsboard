@@ -52,6 +52,7 @@ var messages = map[string]map[string]string{
 		"dialog.description":  "Beschreibung",
 		"dialog.cancel":       "Abbrechen",
 		"dialog.importFile": "Markdown-Datei importieren (optional)",
+		"dialog.importOverwrite": "Bestehende Daten überschreiben",
 		"settings.export": "Export (Markdown)",
 		"dialog.create":       "Anlegen",
 		// Board

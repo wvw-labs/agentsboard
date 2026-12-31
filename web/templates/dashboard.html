@@ -51,6 +51,7 @@
     <textarea id="project-desc" name="description" data-testid="project-description">{{.FormDesc}}</textarea>
     <label for="project-import-file">{{i18n .Lang "dialog.importFile"}}</label>
     <input id="project-import-file" type="file" name="markdown_file" accept=".md,text/markdown" data-testid="project-import-file">
+    <label class="filter-check"><input type="checkbox" name="overwrite" value="1" data-testid="project-import-overwrite"> {{i18n .Lang "dialog.importOverwrite"}}</label>
     <div class="dialog-actions">
       <button type="button" class="btn ghost" onclick="document.getElementById('project-dialog').close()"><span class="btn-icon" aria-hidden="true">✕</span> {{i18n .Lang "dialog.cancel"}}</button>
       <button type="submit" class="btn primary" data-testid="project-create"><span class="btn-icon" aria-hidden="true">➕</span> {{i18n .Lang "dialog.create"}}</button>

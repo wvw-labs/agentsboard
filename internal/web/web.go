@@ -262,10 +262,21 @@ func (s *Server) createProject(w http.ResponseWriter, r *http.Request) {
 		if name == "" {
 			name = "Import"
 		}
-		p, cerr := s.svc.CreateProject(r.Context(), name, desc)
-		if cerr != nil {
-			http.Error(w, cerr.Error(), statusFor(cerr))
-			return
+		// overwrite=1: bestehendes Projekt (gleicher Key aus H1/Name)
+		// nimmt den Import an; sonst wird bei Kollision umbenannt (neuer Key).
+		var p *service.Project
+		if r.FormValue("overwrite") == "1" {
+			if b, berr := s.svc.GetBoard(r.Context(), name); berr == nil {
+				p = &b.Project
+			}
+		}
+		if p == nil {
+			np, cerr := s.svc.CreateProject(r.Context(), name, desc)
+			if cerr != nil {
+				http.Error(w, cerr.Error(), statusFor(cerr))
+				return
+			}
+			p = np
 		}
 		if _, ierr := s.svc.ImportMarkdown(r.Context(), p.Key, md); ierr != nil {
 			http.Error(w, ierr.Error(), statusFor(ierr))
