@@ -77,6 +77,8 @@ jobs:
         with:
           platforms: linux/amd64,linux/arm64
           push: true
+          # Keine Provenance-Attestation: sonst zeigt GHCR ein "unknown/unknown"-Manifest
+          provenance: false
           tags: |
             ghcr.io/${{ github.repository }}:${{ github.ref_name }}
             ghcr.io/${{ github.repository }}:latest
