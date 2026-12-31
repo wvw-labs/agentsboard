@@ -21,7 +21,8 @@
 
 <section class="settings-section" data-testid="settings-owners">
   <h2>{{i18n .Lang "settings.agents"}}</h2>
-  <p class="muted">{{i18n .Lang "settings.projectAgentsDesc"}}</p>
+  <div class="owners-split">
+  <div class="owners-left">
   <ul class="meta-list slim">
     {{range .GlobalOwners}}
     {{if index $.ProjectOwnerMap .}}
@@ -45,9 +46,12 @@
       {{end}}
     </select>
     <span class="row-actions">
-      <button type="submit" class="btn small primary" data-testid="project-owner-add"><span class="btn-icon" aria-hidden="true">➕</span></button>
+      <button type="submit" class="btn small primary" data-testid="project-owner-add" title="{{i18n $.Lang "settings.add"}}"><span class="btn-icon" aria-hidden="true">➕</span></button>
     </span>
   </form>
+  </div>
+  <p class="muted">{{i18n .Lang "settings.projectAgentsDesc"}}</p>
+  </div>
 </section>
 
 <section class="settings-section settings-defaults" data-testid="settings-project-defaults">

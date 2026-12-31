@@ -208,7 +208,8 @@ function openOwnerDelete(scope, name) {
   if (odSection) odSection.value = "owners";
   document.getElementById("od-name").value = name;
   var pidMatch = location.pathname.match(/projects\/(\d+)/);
-  document.getElementById("od-pid").value = scope === "project" && pidMatch ? pidMatch[1] : "";
+  var odPid = document.getElementById("od-pid");
+  if (odPid) odPid.value = scope === "project" && pidMatch ? pidMatch[1] : "";
   // hidden owner[]-Inputs aus den gecheckten Projekt-Owner-Checkboxen
   var form = document.getElementById("owner-delete-form");
   form.querySelectorAll('input[name="owner"]').forEach(function (el) { el.remove(); });
@@ -229,8 +230,8 @@ function openOwnerDelete(scope, name) {
   var re = document.getElementById("od-reassign");
   re.innerHTML = "";
   var names = [];
-  document.querySelectorAll('[data-testid^="project-owner-"], [data-testid^="global-owner-row-"]').forEach(function (el) {
-    var n = el.value || el.getAttribute("data-testid").replace("global-owner-row-", "");
+  document.querySelectorAll('[data-testid^="project-agent-row-"], [data-testid^="global-owner-row-"]').forEach(function (li) {
+    var n = li.getAttribute("data-testid").split("-").pop();
     if (n && n !== name) names.push(n);
   });
   names.forEach(function (n) {
