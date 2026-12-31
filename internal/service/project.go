@@ -109,9 +109,6 @@ func isRequiredLane(name string) bool {
 
 func isBacklogLane(name string) bool { return name == BacklogLane }
 
-// isCanonicalLane: eine der fixen 5 Lanes (Backlog + Workflow).
-func isCanonicalLane(name string) bool { return isBacklogLane(name) || isRequiredLane(name) }
-
 // NormalizeLanes stellt pro Projekt sicher, dass die Pflicht-Lanes existieren
 // und in der Reihenfolge offen/in-bearbeitung/review/abgeschlossen stehen;
 // zusätzliche Lanes folgen danach. Idempotent, beim Serverstart aufgerufen.
@@ -134,76 +131,41 @@ func (s *Service) NormalizeLanes(ctx context.Context) error {
 		if err := rows.Err(); err != nil {
 			return err
 		}
-		type ln struct {
-			id     int64
-			name   string
-			isDone bool
-		}
 		canonical := append([]struct {
 			name   string
 			isDone bool
 		}{{BacklogLane, false}}, RequiredLanes...)
+		names := make([]any, 0, len(canonical))
+		for _, c := range canonical {
+			names = append(names, c.name)
+		}
+		placeholders := strings.TrimSuffix(strings.Repeat("?,", len(names)), ",")
 		for _, pid := range projIDs {
-			lrows, err := tx.QueryContext(ctx,
-				`SELECT id, name, is_done FROM lanes WHERE project_id = ? ORDER BY position, id`, pid)
-			if err != nil {
-				return err
-			}
-			var lanes []ln
-			byName := map[string]ln{}
-			for lrows.Next() {
-				var l ln
-				var done int
-				if err := lrows.Scan(&l.id, &l.name, &done); err != nil {
-					lrows.Close()
+			// Backlog + 4 Workflow-Lanes sicherstellen
+			for i, req := range canonical {
+				var n int
+				if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM lanes WHERE project_id = ? AND name = ?`, pid, req.name).Scan(&n); err != nil {
 					return err
 				}
-				l.isDone = done != 0
-				lanes = append(lanes, l)
-				byName[l.name] = l
-			}
-			lrows.Close()
-			// Backlog + Workflow-Lanes sicherstellen
-			for _, req := range canonical {
-				if _, ok := byName[req.name]; !ok {
-					res, err := tx.ExecContext(ctx,
-						`INSERT INTO lanes (project_id, name, position, is_done) VALUES (?, ?, -1, ?)`,
-						pid, req.name, boolInt(req.isDone))
-					if err != nil {
+				if n == 0 {
+					if _, err := tx.ExecContext(ctx, `INSERT INTO lanes (project_id, name, position, is_done) VALUES (?, ?, ?, ?)`,
+						pid, req.name, i, boolInt(req.isDone)); err != nil {
 						return err
 					}
-					id := mustID(res)
-					lanes = append(lanes, ln{id: id, name: req.name, isDone: req.isDone})
-					byName[req.name] = ln{id: id, name: req.name, isDone: req.isDone}
 				}
 			}
-			// Custom-Lanes einklappen: Tasks nach Backlog, Lane löschen
-			var backlogID int64
-			for _, l := range lanes {
-				if isBacklogLane(l.name) {
-					backlogID = l.id
-				}
+			// Alles andere weg; Tasks gehen nach Backlog
+			if _, err := tx.ExecContext(ctx, fmt.Sprintf(`UPDATE tasks SET lane_id = (SELECT id FROM lanes WHERE project_id = ? AND name = ?) WHERE lane_id NOT IN (SELECT id FROM lanes WHERE project_id = ? AND name IN (%s))`, placeholders),
+				append([]any{pid, BacklogLane, pid}, names...)...); err != nil {
+				return err
 			}
-			for _, l := range lanes {
-				if isCanonicalLane(l.name) {
-					continue
-				}
-				if _, err := tx.ExecContext(ctx, `UPDATE tasks SET lane_id = ? WHERE lane_id = ?`, backlogID, l.id); err != nil {
-					return err
-				}
-				if _, err := tx.ExecContext(ctx, `DELETE FROM lanes WHERE id = ?`, l.id); err != nil {
-					return err
-				}
+			if _, err := tx.ExecContext(ctx, fmt.Sprintf(`DELETE FROM lanes WHERE project_id = ? AND name NOT IN (%s)`, placeholders),
+				append([]any{pid}, names...)...); err != nil {
+				return err
 			}
 			// Reihenfolge: Backlog zuerst, dann die Workflow-Lanes
-			ordered := make([]ln, 0, len(canonical))
-			for _, req := range canonical {
-				if l, ok := byName[req.name]; ok {
-					ordered = append(ordered, l)
-				}
-			}
-			for i, l := range ordered {
-				if _, err := tx.ExecContext(ctx, `UPDATE lanes SET position = ? WHERE id = ?`, i, l.id); err != nil {
+			for i, req := range canonical {
+				if _, err := tx.ExecContext(ctx, `UPDATE lanes SET position = ? WHERE project_id = ? AND name = ?`, i, pid, req.name); err != nil {
 					return err
 				}
 			}
