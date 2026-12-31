@@ -299,3 +299,8 @@ a.project-card:hover { border-color: var(--accent); }
 /* Lane-Head: Titel links, Actions rechts oben */
 .lane-head { display: flex; justify-content: space-between; align-items: flex-start; gap: .5rem; }
 .lane-actions { display: flex; gap: .25rem; flex-shrink: 0; }
+
+/* Agent-Namen: Tabelle+Form links, Erklärung rechts */
+.owners-left { display: flex; flex-direction: column; gap: .5rem; min-width: 0; }
+.owners-left .meta-list { width: 100%; }
+.owners-left .meta-row { width: 100%; justify-content: space-between; }

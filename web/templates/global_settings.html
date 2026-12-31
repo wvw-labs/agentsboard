@@ -1,6 +1,7 @@
 <section class="settings-section" data-testid="settings-global-owners">
   <h2>{{i18n .Lang "settings.agentNames"}}</h2>
   <div class="owners-split">
+  <div class="owners-left">
   <ul class="meta-list">
     {{range .Global.Owners}}
     <li data-testid="global-owner-row-{{.}}">
@@ -24,6 +25,7 @@
       <button type="submit" class="btn small primary" data-testid="global-owner-add" title="{{i18n $.Lang "settings.add"}}"><span class="btn-icon" aria-hidden="true">➕</span></button>
     </span>
   </form>
+  </div>
   <p class="muted">{{i18n .Lang "settings.agentNamesDesc"}}</p>
   </div>
 </section>
