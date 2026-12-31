@@ -206,16 +206,22 @@ func TestSettings(t *testing.T) {
 	if res.StatusCode != 200 || !strings.Contains(mustBody(t, res), "settings-lanes") {
 		t.Fatalf("settings: %d", res.StatusCode)
 	}
-	// Lane hinzufügen
-	res = do(t, ts, "POST", "/projects/1/settings", url.Values{
-		"section": {"lane"}, "kind": {"lane"}, "action": {"add"}, "name": {"Review"},
-	}, nil)
-	if res.StatusCode != 200 || res.Header.Get("Hx-Refresh") != "true" {
-		t.Fatalf("lane add: %d", res.StatusCode)
-	}
+	// Fix 5 Lanes: Backlog zuerst, alle fix
 	b, _ := svc.GetBoard(ctx, "SETTIN")
-	if len(b.Lanes) != 5 {
-		t.Fatalf("lanes: %d", len(b.Lanes))
+	if len(b.Lanes) != 5 || b.Lanes[0].Name != "Backlog" {
+		t.Fatalf("lanes: %+v", b.Lanes)
+	}
+	for _, l := range b.Lanes {
+		if !l.IsFixed {
+			t.Fatalf("lane %q nicht fix", l.Name)
+		}
+	}
+	// Lane-Operationen sind blockiert (422)
+	res = do(t, ts, "POST", "/projects/1/settings", url.Values{
+		"section": {"lane"}, "kind": {"lane"}, "action": {"add"}, "name": {"QA"},
+	}, nil)
+	if res.StatusCode != 422 {
+		t.Fatalf("lane add sollte 422 sein: %d", res.StatusCode)
 	}
 	// Label umbenennen
 	res = do(t, ts, "POST", "/projects/1/settings", url.Values{
@@ -229,36 +235,18 @@ func TestSettings(t *testing.T) {
 	if b.Labels[0].Name != "task2" || b.Labels[0].Color != "#123456" {
 		t.Fatalf("label: %+v", b.Labels[0])
 	}
-	// Zusätzliche Lane anlegen, Pflicht-Löschung blockiert, Extra-Lane löschbar
-	task, _ := svc.CreateTask(ctx, "SETTIN", "Offen", "", "", 0, 0, 0, nil, "")
+	// Task im Backlog, Lane-Löschung blockiert
+	task, _ := svc.CreateTask(ctx, "SETTIN", "Backlog-Task", "", "", 0, 0, 0, nil, "Backlog")
 	_ = task
-	_, _ = svc.ConfigureMetadata(ctx, "SETTIN", service.MetaOp{Kind: service.KindLane, Action: service.ActionAdd, Name: "QA"})
-	b, _ = svc.GetBoard(ctx, "SETTIN")
-	var qaID int64
-	for _, l := range b.Lanes {
-		if l.Name == "QA" {
-			qaID = l.ID
-		}
-	}
 	res = do(t, ts, "POST", "/projects/1/settings", url.Values{
 		"section": {"lane"}, "kind": {"lane"}, "action": {"delete"},
-		"id": {itoa(b.Lanes[0].ID)}, "name": {b.Lanes[0].Name}, "position": {itoa(b.Lanes[1].ID)},
+		"id": {itoa(b.Lanes[1].ID)}, "name": {b.Lanes[1].Name}, "position": {itoa(b.Lanes[0].ID)},
 	}, nil)
-	if res.StatusCode != 400 {
-		t.Fatalf("pflicht-lane delete sollte 400 sein: %d", res.StatusCode)
-	}
-	res = do(t, ts, "POST", "/projects/1/settings", url.Values{
-		"section": {"lane"}, "kind": {"lane"}, "action": {"delete"},
-		"id": {itoa(qaID)}, "name": {"QA"}, "position": {itoa(b.Lanes[0].ID)},
-	}, nil)
-	if res.StatusCode != 200 {
-		t.Fatalf("lane delete: %d %s", res.StatusCode, mustBody(t, res))
+	if res.StatusCode != 422 {
+		t.Fatalf("lane delete sollte 422 sein: %d", res.StatusCode)
 	}
 	b, _ = svc.GetBoard(ctx, "SETTIN")
-	for _, l := range b.Lanes {
-		t.Logf("lane %d %q done=%v", l.ID, l.Name, l.IsDone)
-	}
-	if len(b.Lanes) != 5 || b.Tasks[0].LaneID != b.Lanes[0].ID {
+	if len(b.Lanes) != 5 || len(b.Tasks) != 1 || b.Tasks[0].LaneName != "Backlog" {
 		t.Fatalf("nach lane delete: lanes=%d tasks=%+v", len(b.Lanes), b.Tasks)
 	}
 }

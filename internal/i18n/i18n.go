@@ -121,6 +121,7 @@ var messages = map[string]map[string]string{
 		"settings.archive":       "Archivieren",
 		"settings.restore":       "Wiederherstellen",
 		"settings.fixedLane":     "Fixe Lane (Workflow-Status), nicht löschbar",
+		"settings.lanesFixed":    "Fix: Backlog + Offen → In Bearbeitung → Review → Abgeschlossen. Keine eigenen Lanes.",
 	},
 	"en": {
 		// Layout
@@ -214,5 +215,6 @@ var messages = map[string]map[string]string{
 		"settings.archive":       "Archive",
 		"settings.restore":       "Restore",
 		"settings.fixedLane":     "Fixed lane (workflow status), cannot be deleted",
+		"settings.lanesFixed":    "Fixed: Backlog + Offen → In Bearbeitung → Review → Abgeschlossen. No custom lanes.",
 	},
 }

@@ -42,34 +42,6 @@
   </form>
 </section>
 
-<section class="settings-section" data-testid="settings-global-lanes">
-  <h2>{{i18n .Lang "settings.defaults"}} — {{i18n .Lang "settings.lanes"}}</h2>
-  <ul class="meta-list">
-    {{range .Global.Lanes}}
-    <li>
-      <form method="post" action="/settings" hx-post="/settings" hx-swap="none" class="meta-row">
-        <input type="hidden" name="section" value="lanes">
-        <input type="hidden" name="name" value="{{.Name}}">
-        <span>{{.Name}}</span>
-        {{if .IsDone}}<span class="muted">({{i18n $.Lang "settings.done"}})</span>{{end}}
-        <span class="row-actions">
-          <button type="submit" name="action" value="delete" class="btn small danger"><span class="btn-icon" aria-hidden="true">🗑️</span> {{i18n $.Lang "settings.remove"}}</button>
-        </span>
-      </form>
-    </li>
-    {{end}}
-  </ul>
-  <form method="post" action="/settings" hx-post="/settings" hx-swap="none" class="meta-row">
-    <input type="hidden" name="section" value="lanes">
-    <input type="hidden" name="action" value="add">
-    <input type="text" name="name" placeholder="{{i18n $.Lang "settings.newLane"}}" aria-label="{{i18n $.Lang "settings.newLane"}}" data-testid="global-lane-new">
-    <label class="filter-check"><input type="checkbox" name="is_done" value="1"> {{i18n $.Lang "settings.done"}}</label>
-    <span class="row-actions">
-      <button type="submit" class="btn small primary"><span class="btn-icon" aria-hidden="true">➕</span> {{i18n $.Lang "settings.add"}}</button>
-    </span>
-  </form>
-</section>
-
 <section class="settings-section" data-testid="settings-global-labels">
   <h2>{{i18n .Lang "settings.defaults"}} — {{i18n .Lang "settings.labels"}}</h2>
   <ul class="meta-list">

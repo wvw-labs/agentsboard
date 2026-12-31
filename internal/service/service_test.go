@@ -88,19 +88,22 @@ func TestSeeding(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(b.Lanes) != 4 {
+	if len(b.Lanes) != 5 {
 		t.Fatalf("Lanes = %d", len(b.Lanes))
 	}
-	names := []string{"Offen", "In Bearbeitung", "Review", "Abgeschlossen"}
+	names := []string{"Backlog", "Offen", "In Bearbeitung", "Review", "Abgeschlossen"}
 	for i, l := range b.Lanes {
 		if l.Name != names[i] {
 			t.Fatalf("Lane %d = %q", i, l.Name)
 		}
-		if l.IsDone != (i == 3) {
+		if l.IsDone != (i == 4) {
 			t.Fatalf("Lane %q is_done = %v", l.Name, l.IsDone)
 		}
 		if l.Position != i {
 			t.Fatalf("Lane %q position = %d", l.Name, l.Position)
+		}
+		if !l.IsFixed {
+			t.Fatalf("Lane %q nicht fix", l.Name)
 		}
 	}
 	if len(b.Labels) != 4 || len(b.Modules) != 3 || len(b.Priorities) != 5 {
@@ -255,55 +258,63 @@ func TestLaneDeleteRules(t *testing.T) {
 	p := mustCreate(t, s, ctx, "LaneDel")
 	board, _ := s.GetBoard(ctx, p.Key)
 
-	// Pflicht-Lane löschbar blockiert
-	_, err := s.ConfigureMetadata(ctx, p.Key, MetaOp{Kind: KindLane, Action: ActionDelete, ID: board.Lanes[0].ID, MoveToID: int(board.Lanes[1].ID)})
-	if err == nil || !strings.Contains(err.Error(), "Pflicht") {
-		t.Fatalf("pflicht-lane delete: %v", err)
+	// Fix 5 Lanes: Backlog zuerst, dann die 4 Workflow-Lanes — alle fix
+	if len(board.Lanes) != 5 {
+		t.Fatalf("lanes = %d, erwartet 5: %+v", len(board.Lanes), board.Lanes)
 	}
-	// Extra-Lane mit Task: ohne Ziel -> Fehler, mit Ziel -> Tasks wandern hin
-	_, err = s.ConfigureMetadata(ctx, p.Key, MetaOp{Kind: KindLane, Action: ActionAdd, Name: "QA"})
+	if board.Lanes[0].Name != BacklogLane || !board.Lanes[0].IsFixed {
+		t.Fatalf("erste Lane = %+v", board.Lanes[0])
+	}
+	for _, l := range board.Lanes {
+		if !l.IsFixed {
+			t.Fatalf("lane %q nicht fix", l.Name)
+		}
+	}
+
+	// Alle Lane-Operationen blockiert
+	for _, act := range []MetaAction{ActionAdd, ActionUpdate, ActionDelete, ActionReorder} {
+		_, err := s.ConfigureMetadata(ctx, p.Key, MetaOp{Kind: KindLane, Action: act, Name: "QA", ID: board.Lanes[1].ID, MoveToID: 2})
+		if err == nil || !strings.Contains(err.Error(), "fix") {
+			t.Fatalf("lane %s: %v", act, err)
+		}
+	}
+
+	// NormalizeLanes klappt Custom-Lanes ein: Tasks nach Backlog, Lane weg
+	_, err := s.db.SQLDB().ExecContext(ctx, `INSERT INTO lanes (project_id, name, position, is_done) VALUES (?, 'QA', 99, 0)`, p.ID)
 	if err != nil {
+		t.Fatal(err)
+	}
+	task, _ := s.CreateTask(ctx, p.Key, "Task in QA", "", "", 0, 0, 0, nil, "QA")
+	if err := s.NormalizeLanes(ctx); err != nil {
 		t.Fatal(err)
 	}
 	b2, _ := s.GetBoard(ctx, p.Key)
-	var qaID int64
+	if len(b2.Lanes) != 5 {
+		t.Fatalf("nach Normalize lanes = %d", len(b2.Lanes))
+	}
 	for _, l := range b2.Lanes {
 		if l.Name == "QA" {
-			qaID = l.ID
+			t.Fatal("QA-Lane nicht eingeklappt")
 		}
 	}
-	task, _ := s.CreateTask(ctx, p.Key, "Task in QA", "", "", 0, 0, 0, nil, "QA")
-	_, err = s.ConfigureMetadata(ctx, p.Key, MetaOp{Kind: KindLane, Action: ActionDelete, ID: qaID})
-	if err == nil {
-		t.Fatal("Lane mit Tasks ohne Ziel gelöscht")
+	found := false
+	for _, tk := range b2.Tasks {
+		if tk.ID == task.ID && tk.LaneName == BacklogLane {
+			found = true
+		}
 	}
-	target := b2.Lanes[0].ID
-	t.Logf("qaID=%d target=%d lanes vor delete: %+v", qaID, target, b2.Lanes)
-	b3, err := s.ConfigureMetadata(ctx, p.Key, MetaOp{Kind: KindLane, Action: ActionDelete, ID: qaID, MoveToID: int(target)})
-	if err != nil {
-		t.Fatal(err)
+	if !found {
+		t.Fatalf("task nicht im Backlog: %+v", b2.Tasks)
 	}
-	for _, l := range b3.Lanes {
-		t.Logf("b3 lane %d %q pos=%d", l.ID, l.Name, l.Position)
+
+	// Backlog zählt nicht als "offen" im Statusfilter
+	filtered := FilterTasks(b2.Tasks, TaskFilter{Status: "open"})
+	for _, tk := range filtered {
+		if tk.LaneName == BacklogLane {
+			t.Fatal("Backlog-Task im open-Filter")
+		}
 	}
-	if len(b3.Lanes) != 4 {
-		t.Fatalf("lanes = %d", len(b3.Lanes))
-	}
-	if len(b3.Tasks) != 1 || b3.Tasks[0].LaneID != target {
-		t.Fatalf("task nicht migriert: %+v", b3.Tasks)
-	}
-	_ = task
-	// Pflicht-Lane Review bleibt erhalten
-	_, err = s.ConfigureMetadata(ctx, p.Key, MetaOp{Kind: KindLane, Action: ActionDelete, ID: b3.Lanes[2].ID, MoveToID: int(b3.Lanes[0].ID)})
-	if err == nil || !strings.Contains(err.Error(), "Pflicht") {
-		t.Fatalf("pflicht-review delete: %v", err)
-	}
-	if len(b3.Lanes) != 4 {
-		t.Fatalf("lanes = %d", len(b3.Lanes))
-	}
-	if _, err := s.ConfigureMetadata(ctx, p.Key, MetaOp{Kind: KindLane, Action: ActionDelete, ID: b2.Lanes[0].ID}); err == nil {
-		t.Fatal("letzte Lane gelöscht")
-	}
+	_ = err
 }
 
 func TestMetadataNullsAndForeignIDs(t *testing.T) {
@@ -374,17 +385,18 @@ func TestOverdueAndProgress(t *testing.T) {
 	s, ctx := newSvc(t)
 	p := mustCreate(t, s, ctx, "Stats")
 	b, _ := s.GetBoard(ctx, p.Key)
-	done := b.Lanes[3].ID
+	done := b.Lanes[4].ID // Abgeschlossen
+	offen := b.Lanes[1].ID
 	past := time.Now().Add(-48 * time.Hour)
 	future := time.Now().Add(48 * time.Hour)
 
-	if _, err := s.CreateTask(ctx, p.Key, "überfällig offen", "", "", 0, 0, 0, &past, ""); err != nil {
+	if _, err := s.CreateTask(ctx, p.Key, "überfällig offen", "", "", 0, 0, 0, &past, itoa(offen)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.CreateTask(ctx, p.Key, "überfällig erledigt", "", "", 0, 0, 0, &past, itoa(done)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.CreateTask(ctx, p.Key, "fällig", "", "", 0, 0, 0, &future, ""); err != nil {
+	if _, err := s.CreateTask(ctx, p.Key, "fällig", "", "", 0, 0, 0, &future, itoa(offen)); err != nil {
 		t.Fatal(err)
 	}
 	projects, err := s.ListProjects(ctx, "created", false)
@@ -543,33 +555,18 @@ func TestTaskRefByIDAndKey(t *testing.T) {
 func TestMetadataAddUpdateReorder(t *testing.T) {
 	s, ctx := newSvc(t)
 	p := mustCreate(t, s, ctx, "MetaOps")
-	b, err := s.ConfigureMetadata(ctx, p.Key, MetaOp{Kind: KindLane, Action: ActionAdd, Name: "QA", MoveToID: 1})
+	// Lanes sind fix: Backlog + 4 Workflow-Lanes, alle Operationen blockiert
+	b, err := s.GetBoard(ctx, p.Key)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if b.Lanes[1].Name != "QA" || len(b.Lanes) != 5 {
-		t.Fatalf("lane add: %+v", b.Lanes)
+	if len(b.Lanes) != 5 || b.Lanes[0].Name != BacklogLane {
+		t.Fatalf("lanes: %+v", b.Lanes)
 	}
-	// umbenennen
-	newName := "Code Review"
-	b, err = s.ConfigureMetadata(ctx, p.Key, MetaOp{Kind: KindLane, Action: ActionUpdate, ID: b.Lanes[1].ID, Name: newName, IsDone: &[]bool{true}[0]})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if b.Lanes[1].Name != newName || !b.Lanes[1].IsDone {
-		t.Fatalf("lane update: %+v", b.Lanes[1])
-	}
-	// reorder ans Ende
-	b, err = s.ConfigureMetadata(ctx, p.Key, MetaOp{Kind: KindLane, Action: ActionReorder, ID: b.Lanes[1].ID, MoveToID: 4})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if b.Lanes[4].Name != newName {
-		t.Fatalf("lane reorder: %+v", b.Lanes)
-	}
-	// fixe Lane (Workflow-Status) darf nicht umbenannt werden
-	if _, err := s.ConfigureMetadata(ctx, p.Key, MetaOp{Kind: KindLane, Action: ActionUpdate, ID: b.Lanes[0].ID, Name: "Backlog"}); err == nil {
-		t.Fatal(" umbenennen einer fixen Lane hätte fehlschlagen müssen")
+	for _, act := range []MetaAction{ActionAdd, ActionUpdate, ActionDelete, ActionReorder} {
+		if _, err := s.ConfigureMetadata(ctx, p.Key, MetaOp{Kind: KindLane, Action: act, Name: "QA", ID: b.Lanes[1].ID, MoveToID: 2}); err == nil {
+			t.Fatalf("lane %s hätte blockiert werden müssen", act)
+		}
 	}
 	// label add with color + module add
 	if _, err := s.ConfigureMetadata(ctx, p.Key, MetaOp{Kind: KindLabel, Action: ActionAdd, Name: "security", Color: "#ff0000"}); err != nil {

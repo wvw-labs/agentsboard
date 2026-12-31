@@ -24,10 +24,10 @@ Ergebnis abgenommen.
 
 ## Features
 
-- **Kanban-Board** mit fixem Workflow (Offen → In Bearbeitung → Review →
-  Abgeschlossen; diese Lanes sind fix und nicht löschbar, beliebig viele
-  eigene Lanes danach). Lane = Status: Drag & Drop (oder Select im Task-Modal)
-  ändert den Status.
+- **Kanban-Board** mit fixem 5-Lane-Workflow: **Backlog** (immer erste Lane,
+  zählt nicht als „offen“) → Offen → In Bearbeitung → Review → Abgeschlossen.
+  Alle Lanes sind fix, nicht löschbar, keine Custom-Lanes. Lane = Status:
+  Drag & Drop (oder Select im Task-Modal) ändert den Status.
 - **Live-Updates** via SSE (`GET /events`, gleicher Port): Jede Mutation —
   ob per UI oder per MCP-Agent — aktualisiert offene Boards sofort
   (EventSource + 5s-Polling-Fallback).

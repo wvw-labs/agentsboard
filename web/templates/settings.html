@@ -34,46 +34,16 @@
 
 <section class="settings-section" data-testid="settings-lanes">
   <h2>{{i18n .Lang "settings.lanes"}}</h2>
+  <p class="muted" data-testid="settings-lanes-hint">{{i18n .Lang "settings.lanesFixed"}}</p>
   <ul class="meta-list">
-    {{range $i, $l := .Board.Lanes}}
-    <li class="lane-row" data-testid="lane-row-{{$l.ID}}">
-      <form method="post" action="/projects/{{$pid}}/settings" hx-post="/projects/{{$pid}}/settings" hx-swap="none" class="meta-row lane-form">
-        <input type="hidden" name="section" value="lane">
-        <input type="hidden" name="kind" value="lane">
-        <input type="hidden" name="id" value="{{$l.ID}}">
-        {{if $l.IsDone}}<input type="hidden" name="is_done" value="1">{{end}}
-        {{if $l.IsFixed}}<span class="lane-lock" title="{{i18n $.Lang "settings.fixedLane"}}">🔒</span>{{end}}
-        <input type="text" name="name" value="{{$l.Name}}" {{if $l.IsFixed}}readonly{{end}} aria-label="{{i18n $.Lang "settings.lanes"}}" data-testid="lane-name-{{$l.ID}}">
-        <label class="filter-check"><input type="checkbox" name="is_done" value="1" {{if $l.IsDone}}checked{{end}} aria-label="{{i18n $.Lang "settings.done"}}"> {{i18n $.Lang "settings.done"}}</label>
-        <span class="row-actions">
-          <button type="submit" name="action" value="update" class="btn small" data-testid="lane-update-{{$l.ID}}"><span class="btn-icon" aria-hidden="true">💾</span> {{i18n $.Lang "settings.save"}}</button>
-          {{if gt $i 0}}
-          <button type="submit" name="action" value="reorder" class="btn small ghost" onclick="document.getElementById('lane-pos-{{$l.ID}}').value='{{sub $i 1}}'" aria-label="{{i18n $.Lang "settings.up"}}" data-testid="lane-up-{{$l.ID}}">↑</button>
-          {{end}}
-          {{if lt (sub (len $.Board.Lanes) 1) $i}}
-          <button type="submit" name="action" value="reorder" class="btn small ghost" onclick="document.getElementById('lane-pos-{{$l.ID}}').value='{{plus $i 1}}'" aria-label="{{i18n $.Lang "settings.down"}}" data-testid="lane-down-{{$l.ID}}">↓</button>
-          {{end}}
-          <input type="hidden" id="lane-pos-{{$l.ID}}" name="position" value="0">
-          {{if and (gt (len $.Board.Lanes) 1) (not $l.IsFixed)}}
-          <select name="target" aria-label="{{i18n $.Lang "settings.lanes"}}" data-testid="lane-target-{{$l.ID}}">
-            {{range $.Board.Lanes}}{{if ne .ID $l.ID}}<option value="{{.ID}}">{{.Name}}</option>{{end}}{{end}}
-          </select>
-          <button type="submit" name="action" value="delete" class="btn small danger" data-testid="lane-delete-{{$l.ID}}"><span class="btn-icon" aria-hidden="true">🗑️</span> {{i18n $.Lang "settings.delete"}}</button>
-          {{end}}
-        </span>
-      </form>
+    {{range .Board.Lanes}}
+    <li class="lane-row" data-testid="lane-row-{{.ID}}">
+      <span class="lane-lock" title="{{i18n $.Lang "settings.fixedLane"}}">🔒</span>
+      <span data-testid="lane-name-{{.ID}}">{{.Name}}</span>
+      {{if .IsDone}}<span class="muted">({{i18n $.Lang "settings.done"}})</span>{{end}}
     </li>
     {{end}}
   </ul>
-  <form method="post" action="/projects/{{$pid}}/settings" hx-post="/projects/{{$pid}}/settings" hx-swap="none" class="meta-row">
-    <input type="hidden" name="section" value="lane">
-    <input type="hidden" name="kind" value="lane">
-    <input type="hidden" name="action" value="add">
-    <input type="text" name="name" placeholder="{{i18n .Lang "settings.newLane"}}" aria-label="{{i18n .Lang "settings.newLane"}}" data-testid="lane-new-name">
-    <span class="row-actions">
-      <button type="submit" class="btn small primary" data-testid="lane-add"><span class="btn-icon" aria-hidden="true">➕</span> {{i18n $.Lang "settings.add"}}</button>
-    </span>
-  </form>
 </section>
 
 <section class="settings-section" data-testid="settings-labels">

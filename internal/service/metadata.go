@@ -114,6 +114,11 @@ func requireMetaName(name string) error {
 }
 
 func metaLane(ctx context.Context, tx db.TxIface, projectID int64, op MetaOp) error {
+	// Lanes sind fix: Backlog + die 4 Workflow-Lanes. Keine Custom-Lanes.
+	return vErr("Lanes sind fix: Backlog + Offen/In Bearbeitung/Review/Abgeschlossen. Custom-Lanes gibt es nicht.")
+}
+
+func metaLaneLegacy(ctx context.Context, tx db.TxIface, projectID int64, op MetaOp) error {
 	switch op.Action {
 	case ActionAdd:
 		if err := requireMetaName(op.Name); err != nil {

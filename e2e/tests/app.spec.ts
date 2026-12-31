@@ -23,15 +23,15 @@ test('Projekt anlegen und Defaults sehen', async ({ cleanPage: page }) => {
   await card.click();
   await expect(page.getByTestId('board')).toBeVisible();
 
-  // Lanes-Defaults
-  for (const name of ['Offen', 'In Bearbeitung', 'Review', 'Abgeschlossen']) {
+  // Lanes-Defaults: Backlog + 4 Workflow-Lanes
+  for (const name of ['Backlog', 'Offen', 'In Bearbeitung', 'Review', 'Abgeschlossen']) {
     await expect(page.locator('.lane', { has: page.getByRole('heading', { name: new RegExp('^' + name) }) }).first()).toBeVisible();
   }
-  // Einstellungen zeigen alle Defaults
+  // Einstellungen zeigen alle Defaults (fix, read-only)
   await page.getByTestId('open-settings').click();
   await expect(page.getByTestId('settings-lanes')).toBeVisible();
   const laneRows = page.locator('[data-testid="settings-lanes"] li');
-  await expect(laneRows).toHaveCount(4);
+  await expect(laneRows).toHaveCount(5);
   await expect(page.locator('[data-testid="settings-labels"] li')).toHaveCount(4);
   await expect(page.locator('[data-testid="settings-modules"] li')).toHaveCount(3);
   await expect(page.locator('[data-testid="settings-priorities"] li')).toHaveCount(5);
@@ -221,48 +221,11 @@ test('Einstellungen: alles bearbeiten', async ({ cleanPage: page }) => {
   await page.getByTestId('settings-project-save').click();
   await expect(page.getByRole('heading', { name: /Settings E2E Umbenannt/ })).toBeVisible();
 
-  // Lane hinzufügen
-  await page.getByTestId('lane-new-name').fill('QA');
-  await page.getByTestId('lane-add').click();
+  // Lanes sind fix: Backlog + 4 Workflow-Lanes, read-only, keine Actions
   await expect(page.locator('[data-testid="settings-lanes"] li')).toHaveCount(5);
-
-  // Lane umbenennen (die neu angelegte QA-Lane; fixe Lanes sind readonly),
-  // mit Retry falls ein Reload dazwischenfunkt
-  let renamed = false;
-  for (let attempt = 0; attempt < 3 && !renamed; attempt++) {
-    const rows = page.locator('[data-testid="settings-lanes"] li');
-    const count = await rows.count();
-    let targetId = '';
-    for (let i = 0; i < count; i++) {
-      const rowId = (await rows.nth(i).getAttribute('data-testid')).split('-')[2];
-      const val = await page.getByTestId(`lane-name-${rowId}`).inputValue();
-      if (val === 'QA' || val === 'Eingang') { targetId = rowId; break; }
-    }
-    await page.getByTestId(`lane-name-${targetId}`).fill('Eingang');
-    await page.getByTestId(`lane-update-${targetId}`).click();
-    renamed = await expect
-      .poll(async () => {
-        try { return await page.getByTestId(`lane-name-${targetId}`).inputValue(); } catch { return null; }
-      }, { timeout: 4000 })
-      .toBe('Eingang')
-      .then(() => true)
-      .catch(() => false);
-  }
-  expect(renamed).toBe(true);
-
-  // Letzte Lane (Review) ganz nach oben sortieren
-  const lastRowId = await page.locator('[data-testid="settings-lanes"] li').last().getAttribute('data-testid').then(t => t.split('-')[2]);
-  const movedUp = await clickUntil(page, `lane-up-${lastRowId}`, async () => {
-    try {
-      const names = await page
-        .locator('[data-testid="settings-lanes"] li input[name="name"]:not([type="hidden"])')
-        .evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value));
-      return names[3] === 'Eingang'; // QA/Eingang von Index 4 per ↑ auf Index 3 gerutscht
-    } catch {
-      return false;
-    }
-  });
-  expect(movedUp).toBe(true);
+  await expect(page.locator('[data-testid="settings-lanes"] li').first()).toContainText('Backlog');
+  await expect(page.locator('[data-testid="settings-lanes"] li').last()).toContainText('Abgeschlossen');
+  await expect(page.locator('[data-testid="settings-lanes"] li').first()).toContainText('🔒');
 
   // Label hinzufügen + umbenennen + löschen
   await page.getByTestId('label-new-name').fill('security');
@@ -282,11 +245,11 @@ test('Einstellungen: alles bearbeiten', async ({ cleanPage: page }) => {
   await expect(page.locator('[data-testid="settings-priorities"] li')).toHaveCount(6);
 });
 
-test('Lane mit Tasks löschen', async ({ cleanPage: page }) => {
-  await createProject(page, 'Lane Löschen');
+test('Task per Modal-Select zwischen Lanes verschieben', async ({ cleanPage: page }) => {
+  await createProject(page, 'Lane Wechsel');
   const pid = projectIdFromUrl(page);
 
-  // QA-Lane + Task deterministisch via MCP
+  // Task deterministisch via MCP in den Backlog legen
   const mi = await fetch('http://127.0.0.1:8123/mcp', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
@@ -294,24 +257,20 @@ test('Lane mit Tasks löschen', async ({ cleanPage: page }) => {
   });
   const msid = mi.headers.get('mcp-session-id');
   const mh = { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', ...(msid ? { 'mcp-session-id': msid } : {}) };
-  await fetch('http://127.0.0.1:8123/mcp', { method: 'POST', headers: mh, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'configure_project_metadata', arguments: { project: pid, kind: 'lane', action: 'add', name: 'QA' } } }) });
-  await fetch('http://127.0.0.1:8123/mcp', { method: 'POST', headers: mh, body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'create_task', arguments: { project: pid, description: 'Wohin mit dem Task?', lane: 'QA' } } }) });
+  await fetch('http://127.0.0.1:8123/mcp', { method: 'POST', headers: mh, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'create_task', arguments: { project: pid, description: 'Wohin mit dem Task?', lane: 'Backlog' } } }) });
 
-  // UI: QA-Lane löschen, Ziel = Offen (Retry, falls ein Klick einen Reload verschluckt)
-  for (let i = 0; i < 3; i++) {
-    await page.goto(`/projects/${pid}/settings`);
-    const rows = page.locator('[data-testid="settings-lanes"] li:has(input[name="name"][value="QA"])');
-    if (await rows.count() === 0) break;
-    const qaId = (await rows.first().getAttribute('data-testid')).split('-')[2];
-    await rows.first().locator('select[name="target"]').selectOption({ label: 'Offen' });
-    await page.getByTestId(`lane-delete-${qaId}`).click();
-    await page.waitForLoadState('load');
-  }
-  await page.getByTestId('back-to-board').click();
+  await page.goto(`/projects/${pid}`);
+  await expect(page.locator('.lane', { hasText: 'Backlog' }).locator('.card', { hasText: 'Wohin mit dem Task?' })).toBeVisible();
 
-  // Task ist jetzt in Offen, QA-Lane weg
+  // Modal öffnen, Lane-Select auf Offen, speichern
+  await page.locator('.card', { hasText: 'Wohin mit dem Task?' }).locator('[data-testid^="task-edit-"]').click();
+  await expect(page.getByTestId('task-dialog')).toBeVisible();
+  await page.getByTestId('task-lane').selectOption({ label: 'Offen 🔒' });
+  await page.getByTestId('task-save').click();
+
+  // Task ist jetzt in Offen, Backlog leer
   await expect(page.locator('.lane', { hasText: 'Offen' }).locator('.card', { hasText: 'Wohin mit dem Task?' })).toBeVisible();
-  await expect(page.locator('.lane', { hasText: 'QA' })).toHaveCount(0);
+  await expect(page.locator('.lane', { hasText: 'Backlog' }).locator('.card', { hasText: 'Wohin mit dem Task?' })).toHaveCount(0);
 });
 
 test('Dashboard-Zahlen', async ({ cleanPage: page }) => {
@@ -322,13 +281,13 @@ test('Dashboard-Zahlen', async ({ cleanPage: page }) => {
   const projectKey = await page.locator('[data-testid^="project-card-"]').first().locator('.project-key').innerText();
   await page.goto(boardUrl);
 
-  // 2 Tasks, einer erledigt (Lane 4), einer überfällig
-  await page.locator('[data-testid^="lane-add-"]').first().click();
+  // 2 Tasks, einer erledigt (Abgeschlossen), einer in Offen; Backlog zählt nicht mit
+  await page.locator('[data-testid^="lane-add-"]').nth(1).click(); // Lane 2 (Offen)
   await page.getByTestId('task-description').fill('Offener Task');
   await page.getByTestId('task-save').click();
   await expect(page.locator('.card', { hasText: 'Offener Task' })).toBeVisible();
 
-  await page.locator('[data-testid^="lane-add-"]').nth(1).click(); // Lane 2 (Offen)
+  await page.locator('[data-testid^="lane-add-"]').nth(2).click(); // Lane 3 (In Bearbeitung)
   await page.getByTestId('task-description').fill('Erledigter Task');
   await page.getByTestId('task-save').click();
   await expect(page.locator('.card', { hasText: 'Erledigter Task' })).toBeVisible();
@@ -461,18 +420,14 @@ test('Globale Einstellungen: Owner und Defaults', async ({ cleanPage: page }) =>
   await page.getByTestId('global-owner-new').fill('zed');
   await page.getByTestId('global-owner-add').click();
   await expect(page.getByTestId('global-owner-row-zed')).toBeVisible();
-  // Lane-Default hinzufügen
-  await page.getByTestId('global-lane-new').fill('QA');
-  await page.getByTestId('settings-global-lanes').getByRole('button', { name: 'Hinzufügen' }).click();
-  await expect(page.locator('[data-testid="settings-global-lanes"] li', { hasText: 'QA' })).toBeVisible();
-
-  // Neues Projekt erbt die Defaults
+  // Neues Projekt erbt die fixen Lanes: Backlog + 4 Workflow
   await page.goto('/');
   await page.getByTestId('new-project-open').click();
   await page.getByTestId('project-name').fill('Global Erbt');
   await page.getByTestId('project-create').click();
   await page.locator('[data-testid^="project-card-"]').first().click();
-  await expect(page.locator('.lane', { hasText: 'QA' })).toBeVisible();
+  await expect(page.locator('.lane')).toHaveCount(5);
+  await expect(page.locator('.lane').first()).toContainText('Backlog');
 
   // Owner-Datalist im Task-Modal enthält den globalen Owner
   await page.locator('[data-testid^="lane-add-"]').first().click();

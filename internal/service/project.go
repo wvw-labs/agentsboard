@@ -28,7 +28,8 @@ func (s *Service) ListProjects(ctx context.Context, sort string, includeArchived
 		SELECT p.id, p.key, p.name, p.description, p.next_task_number, p.created_at,
 			COUNT(t.id),
 			COALESCE(SUM(CASE WHEN l.is_done = 1 THEN 1 ELSE 0 END), 0),
-			COALESCE(SUM(CASE WHEN l.is_done = 0 AND t.due_date IS NOT NULL AND t.due_date < ? THEN 1 ELSE 0 END), 0)
+			COALESCE(SUM(CASE WHEN l.name = 'Backlog' THEN 1 ELSE 0 END), 0),
+			COALESCE(SUM(CASE WHEN l.is_done = 0 AND l.name != 'Backlog' AND t.due_date IS NOT NULL AND t.due_date < ? THEN 1 ELSE 0 END), 0)
 		FROM projects p
 		LEFT JOIN tasks t ON t.project_id = p.id
 		LEFT JOIN lanes l ON l.id = t.lane_id
@@ -44,13 +45,13 @@ func (s *Service) ListProjects(ctx context.Context, sort string, includeArchived
 	for rows.Next() {
 		var p Project
 		var createdAt string
-		var done int
+		var done, backlog int
 		if err := rows.Scan(&p.ID, &p.Key, &p.Name, &p.Description, &p.NextTaskNumber, &createdAt,
-			&p.TotalTasks, &done, &p.OverdueTasks); err != nil {
+			&p.TotalTasks, &done, &backlog, &p.OverdueTasks); err != nil {
 			return nil, err
 		}
 		p.DoneTasks = done
-		p.OpenTasks = p.TotalTasks - p.DoneTasks
+		p.OpenTasks = p.TotalTasks - p.DoneTasks - backlog
 		if p.TotalTasks > 0 {
 			p.Progress = float64(p.DoneTasks) / float64(p.TotalTasks)
 		}
@@ -93,6 +94,10 @@ var RequiredLanes = []struct {
 	isDone bool
 }{{"Offen", false}, {"In Bearbeitung", false}, {"Review", false}, {"Abgeschlossen", true}}
 
+// BacklogLane ist die immer erste Lane und fällt aus den Workflow-
+// Automatismen raus (zählt weder zu "offen" noch zu "erledigt").
+const BacklogLane = "Backlog"
+
 func isRequiredLane(name string) bool {
 	for _, l := range RequiredLanes {
 		if l.name == name {
@@ -101,6 +106,11 @@ func isRequiredLane(name string) bool {
 	}
 	return false
 }
+
+func isBacklogLane(name string) bool { return name == BacklogLane }
+
+// isCanonicalLane: eine der fixen 5 Lanes (Backlog + Workflow).
+func isCanonicalLane(name string) bool { return isBacklogLane(name) || isRequiredLane(name) }
 
 // NormalizeLanes stellt pro Projekt sicher, dass die Pflicht-Lanes existieren
 // und in der Reihenfolge offen/in-bearbeitung/review/abgeschlossen stehen;
@@ -124,16 +134,20 @@ func (s *Service) NormalizeLanes(ctx context.Context) error {
 		if err := rows.Err(); err != nil {
 			return err
 		}
+		type ln struct {
+			id     int64
+			name   string
+			isDone bool
+		}
+		canonical := append([]struct {
+			name   string
+			isDone bool
+		}{{BacklogLane, false}}, RequiredLanes...)
 		for _, pid := range projIDs {
 			lrows, err := tx.QueryContext(ctx,
 				`SELECT id, name, is_done FROM lanes WHERE project_id = ? ORDER BY position, id`, pid)
 			if err != nil {
 				return err
-			}
-			type ln struct {
-				id     int64
-				name   string
-				isDone bool
 			}
 			var lanes []ln
 			byName := map[string]ln{}
@@ -149,7 +163,8 @@ func (s *Service) NormalizeLanes(ctx context.Context) error {
 				byName[l.name] = l
 			}
 			lrows.Close()
-			for _, req := range RequiredLanes {
+			// Backlog + Workflow-Lanes sicherstellen
+			for _, req := range canonical {
 				if _, ok := byName[req.name]; !ok {
 					res, err := tx.ExecContext(ctx,
 						`INSERT INTO lanes (project_id, name, position, is_done) VALUES (?, ?, -1, ?)`,
@@ -162,14 +177,28 @@ func (s *Service) NormalizeLanes(ctx context.Context) error {
 					byName[req.name] = ln{id: id, name: req.name, isDone: req.isDone}
 				}
 			}
-			ordered := make([]ln, 0, len(lanes))
-			for _, req := range RequiredLanes {
-				if l, ok := byName[req.name]; ok {
-					ordered = append(ordered, l)
+			// Custom-Lanes einklappen: Tasks nach Backlog, Lane löschen
+			var backlogID int64
+			for _, l := range lanes {
+				if isBacklogLane(l.name) {
+					backlogID = l.id
 				}
 			}
 			for _, l := range lanes {
-				if !isRequiredLane(l.name) {
+				if isCanonicalLane(l.name) {
+					continue
+				}
+				if _, err := tx.ExecContext(ctx, `UPDATE tasks SET lane_id = ? WHERE lane_id = ?`, backlogID, l.id); err != nil {
+					return err
+				}
+				if _, err := tx.ExecContext(ctx, `DELETE FROM lanes WHERE id = ?`, l.id); err != nil {
+					return err
+				}
+			}
+			// Reihenfolge: Backlog zuerst, dann die Workflow-Lanes
+			ordered := make([]ln, 0, len(canonical))
+			for _, req := range canonical {
+				if l, ok := byName[req.name]; ok {
 					ordered = append(ordered, l)
 				}
 			}
@@ -230,7 +259,8 @@ func (s *Service) CreateProject(ctx context.Context, name, description string) (
 		if err != nil {
 			return err
 		}
-		for i, l := range g.Lanes {
+		projectLanes := append([]GlobalLane{{Name: BacklogLane}}, g.Lanes...)
+		for i, l := range projectLanes {
 			if _, err := tx.ExecContext(ctx,
 				`INSERT INTO lanes (project_id, name, position, is_done) VALUES (?, ?, ?, ?)`,
 				id, l.Name, i, boolInt(l.IsDone)); err != nil {
@@ -373,7 +403,7 @@ func queryLanes(ctx context.Context, tx db.TxIface, projectID int64) ([]Lane, er
 			return nil, err
 		}
 		l.IsDone = isDone != 0
-		l.IsFixed = isRequiredLane(l.Name)
+		l.IsFixed = isRequiredLane(l.Name) || isBacklogLane(l.Name)
 		out = append(out, l)
 	}
 	return out, rows.Err()

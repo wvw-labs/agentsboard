@@ -123,7 +123,7 @@ func TestToolsEndToEnd(t *testing.T) {
 	// get_project_board
 	board := callOK(t, cs, "get_project_board", map[string]any{"project": key})
 	lanes, _ := board["lanes"].([]any)
-	if len(lanes) != 4 {
+	if len(lanes) != 5 {
 		t.Fatalf("board lanes: %d", len(lanes))
 	}
 	labels := board["labels"].([]any)
@@ -131,10 +131,10 @@ func TestToolsEndToEnd(t *testing.T) {
 	prios := board["priorities"].([]any)
 	_ = prios[4]
 
-	// configure_project_metadata: lane add
-	b2 := callOK(t, cs, "configure_project_metadata", map[string]any{"project": key, "kind": "lane", "action": "add", "name": "Review"})
-	if l := b2["lanes"].([]any); len(l) != 5 {
-		t.Fatalf("lane add: %d", len(l))
+	// configure_project_metadata: Lanes sind fix — add ist blockiert
+	bad := call(t, cs, "configure_project_metadata", map[string]any{"project": key, "kind": "lane", "action": "add", "name": "QA"})
+	if !bad.IsError || !strings.Contains(textOf(bad), "fix") {
+		t.Fatalf("lane add: %s", textOf(bad))
 	}
 	// label add
 	callOK(t, cs, "configure_project_metadata", map[string]any{"project": key, "kind": "label", "action": "add", "name": "security", "color": "#ff0000"})
@@ -320,12 +320,12 @@ func TestToolErrorsAreHelpful(t *testing.T) {
 	// Pflicht-Lanes (Offen/In Bearbeitung/Review/Abgeschlossen) sind nicht löschbar
 	board := callOK(t, cs, "get_project_board", map[string]any{"project": p["key"]})
 	lanes := board["lanes"].([]any)
-	if len(lanes) != 4 {
+	if len(lanes) != 5 {
 		t.Fatalf("lanes = %d", len(lanes))
 	}
 	res = call(t, cs, "configure_project_metadata", map[string]any{"project": p["key"], "kind": "lane", "action": "delete", "id": num(lanes[0].(map[string]any)["id"])})
-	if !res.IsError || !strings.Contains(textOf(res), "Pflicht") {
-		t.Fatalf("pflicht-lane delete: %s", textOf(res))
+	if !res.IsError || !strings.Contains(textOf(res), "fix") {
+		t.Fatalf("lane delete: %s", textOf(res))
 	}
 }
 

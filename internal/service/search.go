@@ -120,7 +120,8 @@ func FilterTasks(tasks []Task, f TaskFilter) []Task {
 		if f.Status != "" {
 			switch strings.ToLower(f.Status) {
 			case "open":
-				if t.LaneIsDone {
+				// Backlog zählt nicht als "offen" — es fällt aus den Automatismen
+				if t.LaneIsDone || isBacklogLane(t.LaneName) {
 					continue
 				}
 			case "done":
