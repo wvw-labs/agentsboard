@@ -606,3 +606,57 @@ func TestMetadataAddUpdateReorder(t *testing.T) {
 }
 
 func Module2() MetaKind { return KindModule }
+
+func TestMarkdownRoundTrip(t *testing.T) {
+	s, ctx := newSvc(t)
+	p := mustCreate(t, s, ctx, "RoundTrip")
+	b, _ := s.GetBoard(ctx, p.Key)
+	laneOffen := b.Lanes[1].ID
+	due := time.Now().AddDate(0, 0, 5)
+	tk, err := s.CreateTask(ctx, p.Key, "Task mit Result", "Result-Notiz", "dave", 0, 0, 0, &due, "Offen")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.UpdateTask(ctx, tk.Key, TaskUpdate{LabelID: &[]int64{b.Labels[0].ID}[0], PriorityID: &[]int64{b.Priorities[3].ID}[0], ModuleID: &[]int64{b.Modules[0].ID}[0]}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CreateTask(ctx, p.Key, "Backlog-Task", "", "mira", 0, 0, 0, nil, "Backlog"); err != nil {
+		t.Fatal(err)
+	}
+	md, err := s.ExportMarkdown(ctx, p.Key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(md, "## Backlog") || !strings.Contains(md, "- [-]") || !strings.Contains(md, "result: Result-Notiz") || !strings.Contains(md, "@dave") {
+		t.Fatalf("export: %s", md)
+	}
+
+	p2 := mustCreate(t, s, ctx, "RoundTrip Zwei")
+	res, err := s.ImportMarkdown(ctx, p2.Key, md)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Created != 2 || res.Updated != 0 {
+		t.Fatalf("import: %+v", res)
+	}
+	b2, _ := s.GetBoard(ctx, p2.Key)
+	if len(b2.Tasks) != 2 {
+		t.Fatalf("tasks = %d", len(b2.Tasks))
+	}
+	var withResult, backlog *Task
+	for i := range b2.Tasks {
+		if b2.Tasks[i].Result != "" {
+			withResult = &b2.Tasks[i]
+		}
+		if b2.Tasks[i].LaneName == "Backlog" {
+			backlog = &b2.Tasks[i]
+		}
+	}
+	if withResult == nil || withResult.Owner != "dave" || withResult.LaneName != "Offen" || withResult.Result != "Result-Notiz" {
+		t.Fatalf("task mit result: %+v", withResult)
+	}
+	if backlog == nil || backlog.Owner != "mira" {
+		t.Fatalf("backlog-task: %+v", backlog)
+	}
+	_ = laneOffen
+}

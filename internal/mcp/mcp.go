@@ -35,6 +35,8 @@ func NewServer(svc *service.Service, boundAgent string) *sdk.Server {
 		sdk.AddTool(s, &sdk.Tool{Name: "delete_project", Description: "Löscht ein Projekt inklusive aller Lanes, Labels, Module, Prioritäten und Tasks."}, reg.deleteProject)
 	}
 	sdk.AddTool(s, &sdk.Tool{Name: "get_project_board", Description: "Liefert den vollständigen Projekt-Board-Stand: Lanes, Labels, Module, Prioritäten und alle Tasks."}, reg.getBoard)
+	sdk.AddTool(s, &sdk.Tool{Name: "export_project_markdown", Description: "Exportiert das ganze Projekt als Markdown: H1 = Projektname, Description darunter, je Lane eine H2-Sektion, Tasks als '- [marker] KEY · due · @owner · label/module/priority — Beschreibung' mit '- result:'-Unterpunkt. Marker: [-] Backlog, [ ] Offen, [+] In Bearbeitung, [~] Review, [x] Abgeschlossen."}, reg.exportMarkdown)
+	sdk.AddTool(s, &sdk.Tool{Name: "import_project_markdown", Description: "Importiert Markdown (Export-Format) zurück ins Projekt: bestehende Keys werden aktualisiert (Lane/Due/Owner/Meta/Result), neue Zeilen angelegt, nicht erwähnte Tasks bleiben. Lane-Headings müssen existieren."}, reg.importMarkdown)
 	if orch {
 		sdk.AddTool(s, &sdk.Tool{Name: "configure_project_metadata", Description: "Verwaltet Lanes, Labels, Module und Prioritäten. action: add (name; optional color, is_done für Lanes, position/target für Lane-Reihenfolge), update (id, name, optional color/is_done), delete (id; Lanes mit Tasks brauchen target=Ziel-Lane-ID, letzte Lane nicht löschbar), reorder (id, position 0-basiert; für Lanes und Prioritäten). Label/Modul/Priorität löschen setzt das Feld der betroffenen Tasks auf NULL."}, reg.configureMetadata)
 	}
@@ -126,6 +128,27 @@ func (r *registry) deleteProject(ctx context.Context, _ *sdk.CallToolRequest, in
 		return nil, nil, fmt.Errorf("Projekt %s löschen: %w", in.Project, err)
 	}
 	return &sdk.CallToolResult{Content: []sdk.Content{&sdk.TextContent{Text: "Projekt " + in.Project + " gelöscht."}}}, nil, nil
+}
+
+type importMarkdownIn struct {
+	Project  string `json:"project" jsonschema:"Projekt-Key oder ID"`
+	Markdown string `json:"markdown" jsonschema:"Markdown im Export-Format"`
+}
+
+func (r *registry) exportMarkdown(ctx context.Context, _ *sdk.CallToolRequest, in projectRefIn) (*sdk.CallToolResult, any, error) {
+	md, err := r.svc.ExportMarkdown(ctx, in.Project)
+	if err != nil {
+		return nil, nil, err
+	}
+	return nil, md, nil
+}
+
+func (r *registry) importMarkdown(ctx context.Context, _ *sdk.CallToolRequest, in importMarkdownIn) (*sdk.CallToolResult, any, error) {
+	res, err := r.svc.ImportMarkdown(ctx, in.Project, in.Markdown)
+	if err != nil {
+		return nil, nil, err
+	}
+	return nil, res, nil
 }
 
 func (r *registry) getBoard(ctx context.Context, _ *sdk.CallToolRequest, in projectRefIn) (*sdk.CallToolResult, any, error) {

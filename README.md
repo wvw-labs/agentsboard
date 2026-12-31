@@ -93,6 +93,32 @@ sofern die DB leer ist; abschaltbar mit `AGENTSBOARD_SEED=0` bzw. `--seed` wegla
 Die SQLite-Datei liegt im Volume `/data` (`AGENTSBOARD_DB=/data/agentsboard.db`).
 Port-Binding bewusst auf `127.0.0.1` — die App hat keine Authentifizierung.
 
+## Export / Import als Markdown
+
+Jedes Projekt lässt sich als Markdown exportieren und wieder importieren —
+Versionierbar, diff- und merge-fähig:
+
+```bash
+curl -O http://127.0.0.1:8080/projects/TAPLIS/export   # oder MCP export_project_markdown
+```
+
+```md
+# Taplist Manager
+
+Menü- & Zapfanlagen-Verwaltung für die Bar
+
+## In Bearbeitung
+
+- [+] MOBILE-2 · 2027-01-21 · @carol · task/backend/medium — Push-Notifications einbauen
+  - result: FCM + APNs integriert, Rollout startet
+```
+
+Zeilengrammatik: `- [marker] KEY · due · @owner · label/modul/priorität — Beschreibung`,
+Marker `[-]` Backlog, `[ ]` Offen, `[+]` In Bearbeitung, `[~]` Review, `[x]`
+Abgeschlossen; `- result:` als eingerückter Unterpunkt. Import (`import_project_markdown`):
+bestehende Keys werden aktualisiert, neue Zeilen angelegt, nicht erwähnte Tasks
+bleiben unangetastet.
+
 ## Tests
 
 ```bash

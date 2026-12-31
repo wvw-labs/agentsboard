@@ -45,6 +45,7 @@ func New(svc *service.Service, log *slog.Logger, mcpHandler http.Handler) *Serve
 	mux.HandleFunc("GET /projects/{id}", s.board)
 	mux.HandleFunc("POST /projects/{id}/tasks", s.createTask)
 	mux.HandleFunc("GET /projects/{id}/tasks/new", s.newTask)
+	mux.HandleFunc("GET /projects/{id}/export", s.exportProject)
 	mux.HandleFunc("GET /projects/{id}/tasks/{task}/edit", s.editTask)
 	mux.HandleFunc("POST /projects/{id}/tasks/{task}", s.updateTask)
 	mux.HandleFunc("POST /projects/{id}/tasks/{task}/delete", s.deleteTask)
@@ -717,4 +718,21 @@ func (s *Server) archiveProject(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	refresh(w)
+}
+
+// exportProject liefert das Projekt als Markdown-Download (text/markdown).
+func (s *Server) exportProject(w http.ResponseWriter, r *http.Request) {
+	b, err := s.svc.GetBoard(r.Context(), r.PathValue("id"))
+	if err != nil {
+		http.Error(w, err.Error(), statusFor(err))
+		return
+	}
+	md, err := s.svc.ExportMarkdown(r.Context(), b.Project.Key)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/markdown; charset=utf-8")
+	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%s.md", b.Project.Key))
+	fmt.Fprint(w, md)
 }
