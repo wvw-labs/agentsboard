@@ -144,6 +144,9 @@ func FilterTasks(tasks []Task, f TaskFilter) []Task {
 		if f.Priority != "" && t.PriorityName != f.Priority {
 			continue
 		}
+		if f.DueRange != "" && !dueInRange(t, f.DueRange) {
+			continue
+		}
 		if f.Status != "" {
 			switch strings.ToLower(f.Status) {
 			case "open":
@@ -198,4 +201,37 @@ func (s *Service) TaskOwners(ctx context.Context, projectID int64) ([]string, er
 
 func startOfDay(t time.Time) time.Time {
 	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, t.Location())
+}
+
+// dueInRange prübt die Fälligkeits-Kategorien für den Board-Filter.
+func dueInRange(t Task, rng string) bool {
+	if t.DueDate == nil {
+		return rng == "overdue" && false
+	}
+	now := time.Now()
+	d := *t.DueDate
+	switch rng {
+	case "today":
+		return sameDay(d, now)
+	case "tomorrow":
+		return sameDay(d, now.AddDate(0, 0, 1))
+	case "dayafter":
+		return sameDay(d, now.AddDate(0, 0, 2))
+	case "week":
+		wd := int((now.Weekday() + 6) % 7)
+		ws := startOfDay(now).AddDate(0, 0, -wd)
+		return !d.Before(ws) && d.Before(ws.AddDate(0, 0, 7))
+	case "month":
+		ms := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, now.Location())
+		return !d.Before(ms) && d.Before(ms.AddDate(0, 1, 0))
+	case "overdue":
+		return !t.LaneIsDone && d.Before(now)
+	}
+	return true
+}
+
+func sameDay(a, b time.Time) bool {
+	ay, am, ad := a.Date()
+	by, bm, bd := b.Date()
+	return ay == by && am == bm && ad == bd
 }
