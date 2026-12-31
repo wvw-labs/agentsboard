@@ -18,6 +18,7 @@ type TaskFilter struct {
 	DueBefore  *time.Time
 	DueAfter   *time.Time
 	Overdue    bool
+	DueRange   string // today, tomorrow, dayafter, week, month, overdue
 	Text       string
 	Limit      int // 0 = no limit
 }
@@ -68,6 +69,32 @@ func (s *Service) SearchTasks(ctx context.Context, f TaskFilter) ([]Task, error)
 	if f.Overdue {
 		conds = append(conds, "l.is_done = 0 AND t.due_date IS NOT NULL AND t.due_date < ?")
 		args = append(args, fmtTime(time.Now()))
+	}
+	if f.DueRange != "" {
+		now := time.Now()
+		var from, to time.Time
+		switch f.DueRange {
+		case "today":
+			from, to = startOfDay(now), startOfDay(now).AddDate(0, 0, 1)
+		case "tomorrow":
+			from, to = startOfDay(now).AddDate(0, 0, 1), startOfDay(now).AddDate(0, 0, 2)
+		case "dayafter":
+			from, to = startOfDay(now).AddDate(0, 0, 2), startOfDay(now).AddDate(0, 0, 3)
+		case "week":
+			wd := int((now.Weekday() + 6) % 7) // Montag = 0
+			from = startOfDay(now).AddDate(0, 0, -wd)
+			to = from.AddDate(0, 0, 7)
+		case "month":
+			from = time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, now.Location())
+			to = from.AddDate(0, 1, 0)
+		case "overdue":
+			conds = append(conds, "l.is_done = 0 AND t.due_date IS NOT NULL AND t.due_date < ?")
+			args = append(args, fmtTime(now))
+		}
+		if f.DueRange != "overdue" {
+			conds = append(conds, "t.due_date IS NOT NULL AND t.due_date >= ? AND t.due_date < ?")
+			args = append(args, fmtTime(from), fmtTime(to))
+		}
 	}
 	if f.Text != "" {
 		conds = append(conds, "t.description LIKE ? COLLATE NOCASE")
@@ -167,4 +194,8 @@ func (s *Service) TaskOwners(ctx context.Context, projectID int64) ([]string, er
 		out = append(out, o)
 	}
 	return out, rows.Err()
+}
+
+func startOfDay(t time.Time) time.Time {
+	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, t.Location())
 }

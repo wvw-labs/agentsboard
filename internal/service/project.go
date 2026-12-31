@@ -936,3 +936,18 @@ func (s *Service) CountProjects(ctx context.Context) (int, error) {
 	err := s.db.SQLDB().QueryRowContext(ctx, `SELECT COUNT(*) FROM projects`).Scan(&n)
 	return n, err
 }
+
+// ReassignOwner überträgt alle Tasks eines Owners auf einen anderen
+// (projectRef leer = alle Projekte).
+func (s *Service) ReassignOwner(ctx context.Context, from, to, projectRef string) error {
+	tasks, err := s.SearchTasks(ctx, TaskFilter{Owner: from, ProjectRef: projectRef})
+	if err != nil {
+		return err
+	}
+	for _, t := range tasks {
+		if _, err := s.UpdateTask(ctx, t.Key, TaskUpdate{Owner: &to}); err != nil {
+			return err
+		}
+	}
+	return nil
+}

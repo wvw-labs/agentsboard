@@ -266,3 +266,22 @@ a.project-card:hover { border-color: var(--accent); }
 
 /* Settings-Formulare: Name + Beschreibung gleich breit, Textarea grösser */
 .settings-section > form > input[type=text], .settings-section > form > textarea { width: 100%; max-width: none; }
+
+/* Defaults-Grid: drei schlanke Spalten auf Desktop, darunter auf schmal */
+.defaults-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; }
+@media (max-width: 900px) { .defaults-grid { grid-template-columns: 1fr; } }
+.meta-list.slim li { padding: 0.15rem 0; }
+.meta-row.slim { gap: 0.4rem; }
+
+/* Suchfeld mit Löschen-x */
+.search-wrap { position: relative; display: inline-block; }
+.search-wrap input { padding-right: 1.6rem; }
+.search-clear { position: absolute; right: 0.3rem; top: 50%; transform: translateY(-50%); border: 0; background: none; cursor: pointer; font-size: 1rem; line-height: 1; opacity: 0.6; }
+.search-clear:hover { opacity: 1; }
+
+/* Lane-Focus: eine Lane über die volle Breite */
+.lane.lane-focused { width: 100%; }
+
+/* Icon-only Buttons + Sprach-Switch */
+.btn.icon-only { padding: 0.35rem 0.5rem; }
+.lang-switch { margin-left: auto; }

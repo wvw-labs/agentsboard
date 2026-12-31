@@ -173,7 +173,7 @@ test('Filter: jeder Filter einzeln', async ({ cleanPage: page }) => {
 
   // Owner-Filter
   await page.getByTestId('filter-owner').selectOption('alice');
-  await page.getByTestId('filter-apply').click();
+  await page.waitForTimeout(400); // Live-Filter: change löst Reload aus
   await expect(page.locator('.card', { hasText: 'Alpha Task' })).toBeVisible();
   await expect(page.locator('.card', { hasText: 'Beta Task' })).toHaveCount(0);
   await expect(page).toHaveURL(/owner=alice/);
@@ -181,30 +181,30 @@ test('Filter: jeder Filter einzeln', async ({ cleanPage: page }) => {
   // Label-Filter kombinieren
   await page.getByTestId('filter-owner').selectOption('bob');
   await page.getByTestId('filter-label').selectOption('feature');
-  await page.getByTestId('filter-apply').click();
+  await page.waitForTimeout(400); // Live-Filter: change löst Reload aus
   await expect(page.locator('.card', { hasText: 'Beta Task' })).toBeVisible();
   await expect(page.locator('.card', { hasText: 'Alpha Task' })).toHaveCount(0);
 
   // Modul-Filter
   await page.getByTestId('filter-module').selectOption('frontend');
-  await page.getByTestId('filter-apply').click();
+  await page.waitForTimeout(400); // Live-Filter: change löst Reload aus
   await expect(page.locator('.card')).toHaveCount(0); // keiner hat frontend
 
   // Priorität (alle Filter zurücksetzen)
-  await page.getByText('Zurücksetzen').click();
+  await page.getByTestId('filter-reset').click();
   await page.getByTestId('filter-priority').selectOption('urgent');
-  await page.getByTestId('filter-apply').click();
+  await page.waitForTimeout(400); // Live-Filter: change löst Reload aus
   await expect(page.locator('.card', { hasText: 'Alpha Task' })).toBeVisible();
 
   // Text
-  await page.getByText('Zurücksetzen').click();
+  await page.getByTestId('filter-reset').click();
   await page.getByTestId('filter-text').fill('Beta');
-  await page.getByTestId('filter-apply').click();
+  await page.waitForTimeout(400); // Live-Filter: change löst Reload aus
   await expect(page.locator('.card', { hasText: 'Beta Task' })).toBeVisible();
   await expect(page.locator('.card', { hasText: 'Alpha Task' })).toHaveCount(0);
 
   // Zurücksetzen
-  await page.getByText('Zurücksetzen').click();
+  await page.getByTestId('filter-reset').click();
   await expect(page.locator('.card', { hasText: 'Alpha Task' })).toBeVisible();
   await expect(page.locator('.card', { hasText: 'Beta Task' })).toBeVisible();
 });
@@ -260,7 +260,7 @@ test('Task per Modal-Select zwischen Lanes verschieben', async ({ cleanPage: pag
   // Modal öffnen, Lane-Select auf Offen, speichern
   await page.locator('.card', { hasText: 'Wohin mit dem Task?' }).locator('[data-testid^="task-edit-"]').click();
   await expect(page.getByTestId('task-dialog')).toBeVisible();
-  await page.getByTestId('task-lane').selectOption({ label: 'Offen 🔒' });
+  await page.getByTestId('task-lane').selectOption({ label: 'Offen' });
   await page.getByTestId('task-save').click();
 
   // Task ist jetzt in Offen, Backlog leer

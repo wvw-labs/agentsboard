@@ -17,7 +17,11 @@
   <nav class="topnav">
     <a href="/settings" class="btn ghost small" data-testid="global-settings-link"><span class="btn-icon" aria-hidden="true">⚙️</span> {{i18n .Lang "nav.global"}}</a>
   </nav>
-  <button id="theme-toggle" class="btn ghost" type="button" aria-label="{{i18n .Lang "theme.toggle"}}" data-testid="theme-toggle"><span class="btn-icon" aria-hidden="true">🌓</span> {{i18n .Lang "theme.toggle"}}</button>
+  <select id="lang-switch" class="lang-switch" aria-label="{{i18n .Lang "settings.language"}}" data-testid="lang-switch" onchange="switchLanguage(this.value)">
+    <option value="de" {{if eq .Lang "de"}}selected{{end}}>DE</option>
+    <option value="en" {{if eq .Lang "en"}}selected{{end}}>EN</option>
+  </select>
+  <button id="theme-toggle" class="btn ghost icon-only" type="button" aria-label="{{i18n .Lang "theme.toggle"}}" data-testid="theme-toggle"><span class="btn-icon" aria-hidden="true">🌓</span></button>
 </header>
 <main class="main">
 {{.Body}}

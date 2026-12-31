@@ -8,44 +8,42 @@
 
 <div id="board-live">
 <form class="filter-bar" method="get" action="/projects/{{.Board.Project.ID}}" data-testid="filter-bar" id="filter-form">
-  <label class="filter-field">{{i18n .Lang "filter.owner"}}
-    <select name="owner" data-testid="filter-owner">
-      <option value="">{{i18n $.Lang "filter.all"}}</option>
-      {{range .Owners}}<option value="{{.}}" {{if eq . $.Filters.Owner}}selected{{end}}>{{.}}</option>{{end}}
-    </select>
-  </label>
-  <label class="filter-field">{{i18n .Lang "filter.label"}}
-    <select name="label" data-testid="filter-label">
-      <option value="">{{i18n $.Lang "filter.all"}}</option>
-      {{range .Board.Labels}}<option value="{{.Name}}" {{if eq .Name $.Filters.Label}}selected{{end}}>{{.Name}}</option>{{end}}
-    </select>
-  </label>
-  <label class="filter-field">{{i18n .Lang "filter.module"}}
-    <select name="module" data-testid="filter-module">
-      <option value="">{{i18n $.Lang "filter.all"}}</option>
-      {{range .Board.Modules}}<option value="{{.Name}}" {{if eq .Name $.Filters.Module}}selected{{end}}>{{.Name}}</option>{{end}}
-    </select>
-  </label>
-  <label class="filter-field">{{i18n .Lang "filter.priority"}}
-    <select name="priority" data-testid="filter-priority">
-      <option value="">{{i18n $.Lang "filter.all"}}</option>
-      {{range .Board.Priorities}}<option value="{{.Name}}" {{if eq .Name $.Filters.Priority}}selected{{end}}>{{.Name}}</option>{{end}}
-    </select>
-  </label>
-  <label class="filter-field">{{i18n .Lang "filter.status"}}
-    <select name="status" data-testid="filter-status">
-      <option value="">{{i18n $.Lang "filter.all"}}</option>
-      <option value="open" {{if eq "open" $.Filters.Status}}selected{{end}}>{{i18n $.Lang "filter.open"}}</option>
-      <option value="done" {{if eq "done" $.Filters.Status}}selected{{end}}>{{i18n $.Lang "filter.done"}}</option>
-      {{range .Board.Lanes}}<option value="{{.Name}}" {{if eq .Name $.Filters.Status}}selected{{end}}>{{.Name}}</option>{{end}}
-    </select>
-  </label>
-  <label class="filter-field">{{i18n .Lang "filter.text"}}
-    <input type="search" name="text" value="{{.Filters.Text}}" data-testid="filter-text">
-  </label>
-  <label class="filter-check"><input type="checkbox" name="overdue" value="1" {{if .Filters.Overdue}}checked{{end}} data-testid="filter-overdue"> {{i18n .Lang "filter.overdueOnly"}}</label>
-  <button class="btn small" type="submit" data-testid="filter-apply"><span class="btn-icon" aria-hidden="true">🔍</span> {{i18n .Lang "filter.apply"}}</button>
-  <a class="btn ghost small" href="/projects/{{.Board.Project.ID}}" data-testid="filter-reset"><span class="btn-icon" aria-hidden="true">↺</span> {{i18n .Lang "filter.reset"}}</a>
+  <select name="owner" data-testid="filter-owner" aria-label="{{i18n .Lang "filter.owner"}}">
+    <option value="">{{i18n $.Lang "filter.all"}}</option>
+    {{range .Owners}}<option value="{{.}}" {{if eq . $.Filters.Owner}}selected{{end}}>{{.}}</option>{{end}}
+  </select>
+  <select name="label" data-testid="filter-label" aria-label="{{i18n .Lang "filter.label"}}">
+    <option value="">{{i18n $.Lang "filter.all"}}</option>
+    {{range .Board.Labels}}<option value="{{.Name}}" {{if eq .Name $.Filters.Label}}selected{{end}}>{{.Name}}</option>{{end}}
+  </select>
+  <select name="module" data-testid="filter-module" aria-label="{{i18n .Lang "filter.module"}}">
+    <option value="">{{i18n $.Lang "filter.all"}}</option>
+    {{range .Board.Modules}}<option value="{{.Name}}" {{if eq .Name $.Filters.Module}}selected{{end}}>{{.Name}}</option>{{end}}
+  </select>
+  <select name="priority" data-testid="filter-priority" aria-label="{{i18n .Lang "filter.priority"}}">
+    <option value="">{{i18n $.Lang "filter.all"}}</option>
+    {{range .Board.Priorities}}<option value="{{.Name}}" {{if eq .Name $.Filters.Priority}}selected{{end}}>{{.Name}}</option>{{end}}
+  </select>
+  <select name="status" data-testid="filter-status" aria-label="{{i18n .Lang "filter.status"}}">
+    <option value="">{{i18n $.Lang "filter.all"}}</option>
+    <option value="open" {{if eq "open" $.Filters.Status}}selected{{end}}>{{i18n $.Lang "filter.open"}}</option>
+    <option value="done" {{if eq "done" $.Filters.Status}}selected{{end}}>{{i18n $.Lang "filter.done"}}</option>
+    {{range .Board.Lanes}}<option value="{{.Name}}" {{if eq .Name $.Filters.Status}}selected{{end}}>{{.Name}}</option>{{end}}
+  </select>
+  <select name="due" data-testid="filter-due" aria-label="{{i18n .Lang "filter.due"}}">
+    <option value="" {{if not $.Filters.DueRange}}selected{{end}}>{{i18n $.Lang "filter.dueAny"}}</option>
+    <option value="today" {{if eq "today" $.Filters.DueRange}}selected{{end}}>{{i18n $.Lang "filter.dueToday"}}</option>
+    <option value="tomorrow" {{if eq "tomorrow" $.Filters.DueRange}}selected{{end}}>{{i18n $.Lang "filter.dueTomorrow"}}</option>
+    <option value="dayafter" {{if eq "dayafter" $.Filters.DueRange}}selected{{end}}>{{i18n $.Lang "filter.dueDayAfter"}}</option>
+    <option value="week" {{if eq "week" $.Filters.DueRange}}selected{{end}}>{{i18n $.Lang "filter.dueWeek"}}</option>
+    <option value="month" {{if eq "month" $.Filters.DueRange}}selected{{end}}>{{i18n $.Lang "filter.dueMonth"}}</option>
+    <option value="overdue" {{if eq "overdue" $.Filters.DueRange}}selected{{end}}>{{i18n $.Lang "filter.dueOverdue"}}</option>
+  </select>
+  <span class="search-wrap">
+    <input type="search" name="text" value="{{.Filters.Text}}" placeholder="{{i18n .Lang "filter.text"}}" aria-label="{{i18n .Lang "filter.text"}}" data-testid="filter-text">
+    <button type="button" class="search-clear" data-testid="filter-text-clear" aria-label="{{i18n .Lang "filter.clear"}}">×</button>
+  </span>
+  <a class="btn ghost small" href="/projects/{{.Board.Project.ID}}" data-testid="filter-reset" title="{{i18n .Lang "filter.reset"}}"><span class="btn-icon" aria-hidden="true">↺</span></a>
 </form>
 
 <div class="board" data-testid="board">
@@ -53,8 +51,10 @@
   <section class="lane {{if .IsDone}}lane-done{{end}}" data-testid="lane-{{.ID}}" data-lane-id="{{.ID}}">
     <header class="lane-head">
       <h2>{{.Name}} <span class="lane-count">{{index $.LaneCounts .ID}}</span></h2>
+      <button class="btn ghost small lane-focus" type="button" data-testid="lane-focus-{{.ID}}"
+              onclick="toggleLaneFocus({{.ID}})" title="{{i18n $.Lang "board.laneFocus"}}"><span class="btn-icon" aria-hidden="true">⤢</span></button>
       <button class="btn ghost small" type="button" data-testid="lane-add-{{.ID}}"
-              onclick="openTaskDialog({{$.Board.Project.ID}}, {{.ID}}, 0)"><span class="btn-icon" aria-hidden="true">➕</span> {{i18n $.Lang "board.addTask"}}</button>
+              onclick="openTaskDialog({{$.Board.Project.ID}}, {{.ID}}, 0)" title="{{i18n $.Lang "board.addTask"}}"><span class="btn-icon" aria-hidden="true">➕</span></button>
     </header>
     <div class="lane-list" data-lane-id="{{.ID}}" data-testid="lane-list-{{.ID}}">
       {{$laneID := .ID}}

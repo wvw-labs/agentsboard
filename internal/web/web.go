@@ -182,6 +182,7 @@ func filtersFromQuery(q url.Values) service.TaskFilter {
 	if q.Get("overdue") == "1" {
 		f.Overdue = true
 	}
+	f.DueRange = q.Get("due")
 	return f
 }
 
@@ -201,6 +202,7 @@ func queryFromFilters(f service.TaskFilter) string {
 	if f.Overdue {
 		v.Set("overdue", "1")
 	}
+	set("due", f.DueRange)
 	if f.DueBefore != nil {
 		set("due_before", f.DueBefore.Local().Format("2006-01-02"))
 	}
@@ -211,7 +213,7 @@ func queryFromFilters(f service.TaskFilter) string {
 }
 
 func anyFilter(f service.TaskFilter) bool {
-	return f.Owner != "" || f.Label != "" || f.Module != "" || f.Priority != "" || f.Status != "" || f.Text != "" || f.Overdue || f.DueBefore != nil || f.DueAfter != nil
+	return f.Owner != "" || f.Label != "" || f.Module != "" || f.Priority != "" || f.Status != "" || f.Text != "" || f.Overdue || f.DueRange != "" || f.DueBefore != nil || f.DueAfter != nil
 }
 
 // --- dashboard ---
@@ -546,7 +548,23 @@ func (s *Server) updateSettings(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	case "owners":
-		if err := s.svc.SetProjectOwners(r.Context(), parseInt64(pid), r.Form["owner"]); err != nil {
+		owners := r.Form["owner"]
+		if form("action") == "delete" && form("name") != "" {
+			filtered := owners[:0:0]
+			for _, o := range owners {
+				if o != form("name") {
+					filtered = append(filtered, o)
+				}
+			}
+			owners = filtered
+			if re := form("reassign_to"); re != "" {
+				if err := s.svc.ReassignOwner(r.Context(), form("name"), re, pid); err != nil {
+					http.Error(w, err.Error(), statusFor(err))
+					return
+				}
+			}
+		}
+		if err := s.svc.SetProjectOwners(r.Context(), parseInt64(pid), owners); err != nil {
 			http.Error(w, err.Error(), statusFor(err))
 			return
 		}
@@ -702,6 +720,12 @@ func (s *Server) updateGlobalSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	isDone := form("is_done") == "1"
+	if section == "owners" && form("action") == "delete" && form("name") != "" && form("reassign_to") != "" {
+		if rerr := s.svc.ReassignOwner(r.Context(), form("name"), form("reassign_to"), ""); rerr != nil {
+			http.Error(w, rerr.Error(), statusFor(rerr))
+			return
+		}
+	}
 	g, gerr := service.MutateGlobal(g, section, form("action"), form("name"), form("color"), isDone)
 		if gerr != nil {
 			s.renderFormError(w, r, "global_settings.html", gerr, map[string]any{"Global": g, "Lang": g.Language})

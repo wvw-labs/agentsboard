@@ -18,7 +18,7 @@
     </select>
     <label for="task-lane">{{i18n .Lang "modal.lane"}}</label>
     <select id="task-lane" name="lane_id" data-testid="task-lane">
-      {{range .Board.Lanes}}<option value="{{.ID}}" {{if eq .ID $.FormData.LaneID}}selected{{end}}>{{.Name}}{{if .IsFixed}} 🔒{{end}}</option>{{end}}
+      {{range .Board.Lanes}}<option value="{{.ID}}" {{if eq .ID $.FormData.LaneID}}selected{{end}}>{{.Name}}</option>{{end}}
     </select>
     <div class="form-row">
       <div>

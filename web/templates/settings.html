@@ -20,7 +20,8 @@
 {{$pid := .Board.Project.ID}}
 
 <section class="settings-section" data-testid="settings-owners">
-  <h2>{{i18n .Lang "settings.owners"}}</h2>
+  <h2>{{i18n .Lang "settings.agents"}}</h2>
+  <p class="muted">{{i18n .Lang "settings.agentNamesDesc"}}</p>
   <form method="post" action="/projects/{{.Board.Project.ID}}/settings" hx-post="/projects/{{.Board.Project.ID}}/settings" hx-swap="none" class="meta-row">
     <input type="hidden" name="section" value="owners">
     {{range .GlobalOwners}}
@@ -30,10 +31,26 @@
       <button type="submit" class="btn small primary" data-testid="project-owners-save"><span class="btn-icon" aria-hidden="true">💾</span> {{i18n $.Lang "settings.save"}}</button>
     </span>
   </form>
+  <ul class="meta-list slim">
+    {{range .GlobalOwners}}
+    {{if index $.ProjectOwnerMap .}}
+    <li data-testid="project-agent-row-{{.}}">
+      <span class="owner-chip">{{.}}</span>
+      <span class="row-actions">
+        <button type="button" class="btn small ghost" onclick="copyAgentURL('{{.}}')" title="{{i18n $.Lang "settings.copyURL"}}"><span class="btn-icon" aria-hidden="true">📋</span></button>
+        <button type="button" class="btn small danger" data-testid="project-agent-delete-{{.}}" onclick="openOwnerDelete('project', '{{.}}')"><span class="btn-icon" aria-hidden="true">🗑️</span></button>
+      </span>
+    </li>
+    {{end}}
+    {{end}}
+  </ul>
 </section>
 
-<section class="settings-section" data-testid="settings-labels">
-  <h2>{{i18n .Lang "settings.labels"}}</h2>
+<section class="settings-section settings-defaults" data-testid="settings-project-defaults">
+  <h2>{{i18n .Lang "settings.defaults"}}</h2>
+  <div class="defaults-grid">
+  <div class="defaults-col" data-testid="settings-labels">
+  <h3>{{i18n .Lang "settings.labels"}}</h3>
   <ul class="meta-list">
     {{range .Board.Labels}}
     <li data-testid="label-row-{{.ID}}">
@@ -61,10 +78,9 @@
       <button type="submit" class="btn small primary" data-testid="label-add"><span class="btn-icon" aria-hidden="true">➕</span> {{i18n $.Lang "settings.add"}}</button>
     </span>
   </form>
-</section>
-
-<section class="settings-section" data-testid="settings-modules">
-  <h2>{{i18n .Lang "settings.modules"}}</h2>
+</div>
+  <div class="defaults-col" data-testid="settings-modules">
+  <h3>{{i18n .Lang "settings.modules"}}</h3>
   <ul class="meta-list">
     {{range .Board.Modules}}
     <li data-testid="module-row-{{.ID}}">
@@ -90,10 +106,9 @@
       <button type="submit" class="btn small primary" data-testid="module-add"><span class="btn-icon" aria-hidden="true">➕</span> {{i18n $.Lang "settings.add"}}</button>
     </span>
   </form>
-</section>
-
-<section class="settings-section" data-testid="settings-priorities">
-  <h2>{{i18n .Lang "settings.priorities"}}</h2>
+</div>
+  <div class="defaults-col" data-testid="settings-priorities">
+  <h3>{{i18n .Lang "settings.priorities"}}</h3>
   <ul class="meta-list">
     {{range $i, $p := .Board.Priorities}}
     <li data-testid="priority-row-{{$p.ID}}">
@@ -126,6 +141,7 @@
       <button type="submit" class="btn small primary" data-testid="priority-add"><span class="btn-icon" aria-hidden="true">➕</span> {{i18n $.Lang "settings.add"}}</button>
     </span>
   </form>
+  </div>
 </section>
 
 <section class="settings-section danger-zone" data-testid="settings-danger">

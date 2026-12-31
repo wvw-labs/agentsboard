@@ -1,32 +1,16 @@
-<section class="settings-section" data-testid="settings-global-language">
-  <h2>{{i18n .Lang "settings.language"}}</h2>
-  <form method="post" action="/settings" hx-post="/settings" hx-swap="none" class="meta-row">
-    <input type="hidden" name="section" value="language">
-    <label class="filter-check">
-      <input type="radio" name="name" value="de" {{if eq .Global.Language "de"}}checked{{end}} data-testid="global-lang-de"> {{i18n .Lang "settings.languageDe"}}
-    </label>
-    <label class="filter-check">
-      <input type="radio" name="name" value="en" {{if eq .Global.Language "en"}}checked{{end}} data-testid="global-lang-en"> {{i18n .Lang "settings.languageEn"}}
-    </label>
-    <span class="row-actions">
-      <button type="submit" class="btn small primary" data-testid="global-language-save"><span class="btn-icon" aria-hidden="true">💾</span> {{i18n .Lang "settings.save"}}</button>
-    </span>
-  </form>
-</section>
-
 <section class="settings-section" data-testid="settings-global-owners">
-  <h2>{{i18n .Lang "settings.globalOwners"}}</h2>
+  <h2>{{i18n .Lang "settings.agentNames"}}</h2>
+  <p class="muted">{{i18n .Lang "settings.agentNamesDesc"}}</p>
   <ul class="meta-list">
     {{range .Global.Owners}}
     <li data-testid="global-owner-row-{{.}}">
-      <form method="post" action="/settings" hx-post="/settings" hx-swap="none" class="meta-row">
-        <input type="hidden" name="section" value="owners">
-        <input type="hidden" name="name" value="{{.}}">
-        <span class="owner-chip">{{.}}</span>
-        <span class="row-actions">
-          <button type="submit" name="action" value="delete" class="btn small danger" data-testid="global-owner-delete-{{.}}"><span class="btn-icon" aria-hidden="true">🗑️</span> {{i18n $.Lang "settings.remove"}}</button>
-        </span>
-      </form>
+      <span class="owner-chip">{{.}}</span>
+      <span class="row-actions">
+        <button type="button" class="btn small ghost" data-testid="global-owner-copy-{{.}}"
+                onclick="copyAgentURL('{{.}}')" title="{{i18n $.Lang "settings.copyURL"}}"><span class="btn-icon" aria-hidden="true">📋</span></button>
+        <button type="button" class="btn small danger" data-testid="global-owner-delete-{{.}}"
+                onclick="openOwnerDelete('global', '{{.}}')"><span class="btn-icon" aria-hidden="true">🗑️</span> {{i18n $.Lang "settings.remove"}}</button>
+      </span>
     </li>
     {{else}}
     <li class="muted">{{i18n $.Lang "settings.noOwners"}}</li>
@@ -42,82 +26,103 @@
   </form>
 </section>
 
-<section class="settings-section" data-testid="settings-global-labels">
-  <h2>{{i18n .Lang "settings.defaults"}} — {{i18n .Lang "settings.labels"}}</h2>
-  <ul class="meta-list">
-    {{range .Global.Labels}}
-    <li>
-      <form method="post" action="/settings" hx-post="/settings" hx-swap="none" class="meta-row">
+<section class="settings-section settings-defaults" data-testid="settings-global-defaults">
+  <h2>{{i18n .Lang "settings.defaults"}}</h2>
+  <div class="defaults-grid">
+    <div class="defaults-col" data-testid="settings-global-labels">
+      <h3>{{i18n .Lang "settings.labels"}}</h3>
+      <ul class="meta-list slim">
+        {{range .Global.Labels}}
+        <li>
+          <form method="post" action="/settings" hx-post="/settings" hx-swap="none" class="meta-row slim">
+            <input type="hidden" name="section" value="labels">
+            <input type="hidden" name="name" value="{{.Name}}">
+            <span class="badge" style="background: {{.Color}}">{{.Name}}</span>
+            <span class="row-actions">
+              <button type="submit" name="action" value="delete" class="btn small ghost"><span class="btn-icon" aria-hidden="true">🗑️</span></button>
+            </span>
+          </form>
+        </li>
+        {{end}}
+      </ul>
+      <form method="post" action="/settings" hx-post="/settings" hx-swap="none" class="meta-row slim">
         <input type="hidden" name="section" value="labels">
-        <input type="hidden" name="name" value="{{.Name}}">
-        <span class="badge" style="background: {{.Color}}">{{.Name}}</span>
+        <input type="hidden" name="action" value="add">
+        <input type="text" name="name" placeholder="{{i18n .Lang "settings.newLabel"}}" aria-label="{{i18n .Lang "settings.newLabel"}}" data-testid="global-label-new">
+        <input type="color" name="color" value="#888888" aria-label="{{i18n .Lang "settings.labels"}}">
         <span class="row-actions">
-          <button type="submit" name="action" value="delete" class="btn small danger"><span class="btn-icon" aria-hidden="true">🗑️</span> {{i18n $.Lang "settings.remove"}}</button>
+          <button type="submit" class="btn small primary"><span class="btn-icon" aria-hidden="true">➕</span></button>
         </span>
       </form>
-    </li>
-    {{end}}
-  </ul>
-  <form method="post" action="/settings" hx-post="/settings" hx-swap="none" class="meta-row">
-    <input type="hidden" name="section" value="labels">
-    <input type="hidden" name="action" value="add">
-    <input type="text" name="name" placeholder="{{i18n $.Lang "settings.newLabel"}}" aria-label="{{i18n $.Lang "settings.newLabel"}}" data-testid="global-label-new">
-    <input type="color" name="color" value="#888888" aria-label="{{i18n $.Lang "settings.labels"}}">
-    <span class="row-actions">
-      <button type="submit" class="btn small primary"><span class="btn-icon" aria-hidden="true">➕</span> {{i18n $.Lang "settings.add"}}</button>
-    </span>
-  </form>
-</section>
-
-<section class="settings-section" data-testid="settings-global-modules">
-  <h2>{{i18n .Lang "settings.defaults"}} — {{i18n .Lang "settings.modules"}}</h2>
-  <ul class="meta-list">
-    {{range .Global.Modules}}
-    <li>
-      <form method="post" action="/settings" hx-post="/settings" hx-swap="none" class="meta-row">
+    </div>
+    <div class="defaults-col" data-testid="settings-global-modules">
+      <h3>{{i18n .Lang "settings.modules"}}</h3>
+      <ul class="meta-list slim">
+        {{range .Global.Modules}}
+        <li>
+          <form method="post" action="/settings" hx-post="/settings" hx-swap="none" class="meta-row slim">
+            <input type="hidden" name="section" value="modules">
+            <input type="hidden" name="name" value="{{.}}">
+            <span>{{.}}</span>
+            <span class="row-actions">
+              <button type="submit" name="action" value="delete" class="btn small ghost"><span class="btn-icon" aria-hidden="true">🗑️</span></button>
+            </span>
+          </form>
+        </li>
+        {{end}}
+      </ul>
+      <form method="post" action="/settings" hx-post="/settings" hx-swap="none" class="meta-row slim">
         <input type="hidden" name="section" value="modules">
-        <input type="hidden" name="name" value="{{.}}">
-        <span>{{.}}</span>
+        <input type="hidden" name="action" value="add">
+        <input type="text" name="name" placeholder="{{i18n .Lang "settings.newModule"}}" aria-label="{{i18n .Lang "settings.newModule"}}" data-testid="global-module-new">
         <span class="row-actions">
-          <button type="submit" name="action" value="delete" class="btn small danger"><span class="btn-icon" aria-hidden="true">🗑️</span> {{i18n $.Lang "settings.remove"}}</button>
+          <button type="submit" class="btn small primary"><span class="btn-icon" aria-hidden="true">➕</span></button>
         </span>
       </form>
-    </li>
-    {{end}}
-  </ul>
-  <form method="post" action="/settings" hx-post="/settings" hx-swap="none" class="meta-row">
-    <input type="hidden" name="section" value="modules">
-    <input type="hidden" name="action" value="add">
-    <input type="text" name="name" placeholder="{{i18n $.Lang "settings.newModule"}}" aria-label="{{i18n $.Lang "settings.newModule"}}" data-testid="global-module-new">
-    <span class="row-actions">
-      <button type="submit" class="btn small primary"><span class="btn-icon" aria-hidden="true">➕</span> {{i18n $.Lang "settings.add"}}</button>
-    </span>
-  </form>
+    </div>
+    <div class="defaults-col" data-testid="settings-global-priorities">
+      <h3>{{i18n .Lang "settings.priorities"}}</h3>
+      <ul class="meta-list slim">
+        {{range .Global.Priorities}}
+        <li>
+          <form method="post" action="/settings" hx-post="/settings" hx-swap="none" class="meta-row slim">
+            <input type="hidden" name="section" value="priorities">
+            <input type="hidden" name="name" value="{{.Name}}">
+            <span class="badge prio" style="border-color: {{.Color}}">{{.Name}}</span>
+            <span class="row-actions">
+              <button type="submit" name="action" value="delete" class="btn small ghost"><span class="btn-icon" aria-hidden="true">🗑️</span></button>
+            </span>
+          </form>
+        </li>
+        {{end}}
+      </ul>
+      <form method="post" action="/settings" hx-post="/settings" hx-swap="none" class="meta-row slim">
+        <input type="hidden" name="section" value="priorities">
+        <input type="hidden" name="action" value="add">
+        <input type="text" name="name" placeholder="{{i18n .Lang "settings.newPriority"}}" aria-label="{{i18n .Lang "settings.newPriority"}}" data-testid="global-priority-new">
+        <input type="color" name="color" value="#888888" aria-label="{{i18n .Lang "settings.priorities"}}">
+        <span class="row-actions">
+          <button type="submit" class="btn small primary"><span class="btn-icon" aria-hidden="true">➕</span></button>
+        </span>
+      </form>
+    </div>
+  </div>
 </section>
 
-<section class="settings-section" data-testid="settings-global-priorities">
-  <h2>{{i18n .Lang "settings.defaults"}} — {{i18n .Lang "settings.priorities"}}</h2>
-  <ul class="meta-list">
-    {{range .Global.Priorities}}
-    <li>
-      <form method="post" action="/settings" hx-post="/settings" hx-swap="none" class="meta-row">
-        <input type="hidden" name="section" value="priorities">
-        <input type="hidden" name="name" value="{{.Name}}">
-        <span class="badge prio" style="border-color: {{.Color}}">{{.Name}}</span>
-        <span class="row-actions">
-          <button type="submit" name="action" value="delete" class="btn small danger"><span class="btn-icon" aria-hidden="true">🗑️</span> {{i18n $.Lang "settings.remove"}}</button>
-        </span>
-      </form>
-    </li>
-    {{end}}
-  </ul>
-  <form method="post" action="/settings" hx-post="/settings" hx-swap="none" class="meta-row">
-    <input type="hidden" name="section" value="priorities">
-    <input type="hidden" name="action" value="add">
-    <input type="text" name="name" placeholder="{{i18n $.Lang "settings.newPriority"}}" aria-label="{{i18n $.Lang "settings.newPriority"}}" data-testid="global-priority-new">
-    <input type="color" name="color" value="#888888" aria-label="{{i18n $.Lang "settings.priorities"}}">
-    <span class="row-actions">
-      <button type="submit" class="btn small primary"><span class="btn-icon" aria-hidden="true">➕</span> {{i18n $.Lang "settings.add"}}</button>
-    </span>
+<dialog id="owner-delete-dialog" data-testid="owner-delete-dialog">
+  <form method="post" action="/settings" hx-post="/settings" hx-swap="none" id="owner-delete-form">
+    <input type="hidden" name="section" id="od-section" value="owners">
+    <input type="hidden" name="action" value="delete">
+    <input type="hidden" name="name" id="od-name">
+    <input type="hidden" name="pid" id="od-pid">
+    <h2>{{i18n .Lang "settings.deleteOwnerTitle"}}</h2>
+    <p class="muted" id="od-hint"></p>
+    <label>{{i18n .Lang "settings.reassignTo"}}
+      <select name="reassign_to" id="od-reassign" data-testid="od-reassign"></select>
+    </label>
+    <div class="row-actions">
+      <button type="button" class="btn ghost" onclick="document.getElementById('owner-delete-dialog').close()">{{i18n .Lang "modal.cancel"}}</button>
+      <button type="submit" class="btn danger" data-testid="od-confirm"><span class="btn-icon" aria-hidden="true">🗑️</span> {{i18n .Lang "settings.deleteOwnerConfirm"}}</button>
+    </div>
   </form>
-</section>
+</dialog>
