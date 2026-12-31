@@ -17,7 +17,7 @@ import (
 // NewServer builds the MCP server. role "agent" bekommt nur das Agent-Toolset
 // (Queue, Tasks anlegen/ändern/bewegen, Board lesen); alles andere ist
 // Superadmin/Orchestrator. Leerer role = alles.
-func NewServer(svc *service.Service, role string) *sdk.Server {
+func NewServer(svc *service.Service, role, boundAgent string) *sdk.Server {
 	orch := role != "agent"
 	s := sdk.NewServer(&sdk.Implementation{
 		Name:    "agentsboard",
@@ -26,7 +26,7 @@ func NewServer(svc *service.Service, role string) *sdk.Server {
 		Instructions: "Kanban-Verwaltung: Projekte, Lanes, Tasks und Metadaten. Tasks sind über ID oder KEY-n ansprechbar. Fehlermeldungen sind auf Deutsch und erklären die Korrektur.",
 	})
 
-	reg := &registry{svc: svc}
+	reg := &registry{svc: svc, bound: boundAgent}
 	sdk.AddTool(s, &sdk.Tool{Name: "list_projects", Description: "List alle Projekte mit Statistik (Taskzahlen, Fortschritt, überfällig)."}, reg.listProjects)
 	if orch {
 		sdk.AddTool(s, &sdk.Tool{Name: "create_project", Description: "Legt ein Projekt an. Defaults (Lanes Backlog/Offen/In Bearbeitung/Abgeschlossen, Labels task/bug/feature/doc, Module frontend/backend/database, Prioritäten none..urgent) werden automatisch angelegt. Der Projekt-Key wird aus dem Namen abgeleitet."}, reg.createProject)
@@ -61,6 +61,20 @@ type registry struct {
 	svc      *service.Service
 	agent    sync.Mutex
 	curAgent string
+	bound    string // Session-Bindung via ?agent=<name> (leer = keine)
+}
+
+// resolveAgent erzwingt die Session-Bindung: wenn der Client mit ?agent=gebunden
+// ist, müssen alle Agent-Aufrufe denselben Namen tragen (oder keinen, dann gilt
+// der Bindung). So arbeitet jeder Agent wirklich nur seine eigenen Sachen.
+func (r *registry) resolveAgent(called string) (string, error) {
+	if r.bound == "" {
+		return called, nil
+	}
+	if called != "" && called != r.bound {
+		return "", fmt.Errorf("session gebunden an %q, Aufruf sagt %q", r.bound, called)
+	}
+	return r.bound, nil
 }
 
 // --- projects ---
@@ -488,6 +502,9 @@ type setAgentIn struct {
 }
 
 func (r *registry) setAgent(_ context.Context, _ *sdk.CallToolRequest, in setAgentIn) (*sdk.CallToolResult, any, error) {
+	if r.bound != "" && in.Agent != r.bound {
+		return nil, nil, fmt.Errorf("session gebunden an %q, set_agent sagt %q", r.bound, in.Agent)
+	}
 	r.agent.Lock()
 	r.curAgent = in.Agent
 	r.agent.Unlock()
@@ -501,7 +518,10 @@ type getTasksIn struct {
 }
 
 func (r *registry) getTasks(ctx context.Context, _ *sdk.CallToolRequest, in getTasksIn) (*sdk.CallToolResult, any, error) {
-	agent := in.Agent
+	agent, err := r.resolveAgent(in.Agent)
+	if err != nil {
+		return nil, nil, err
+	}
 	if agent == "" {
 		r.agent.Lock()
 		agent = r.curAgent
@@ -525,10 +545,14 @@ type agentGetTasksIn struct {
 }
 
 func (r *registry) agentGetTasks(ctx context.Context, _ *sdk.CallToolRequest, in agentGetTasksIn) (*sdk.CallToolResult, any, error) {
-	if in.Agent == "" {
+	agent, err := r.resolveAgent(in.Agent)
+	if err != nil {
+		return nil, nil, err
+	}
+	if agent == "" {
 		return nil, nil, fmt.Errorf("agent ist Pflicht")
 	}
-	tasks, err := r.svc.TasksByOwner(ctx, in.Agent, in.Project, in.Limit)
+	tasks, err := r.svc.TasksByOwner(ctx, agent, in.Project, in.Limit)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -550,9 +574,14 @@ type agentGetTaskIn struct {
 }
 
 func (r *registry) agentGetTask(ctx context.Context, _ *sdk.CallToolRequest, in agentGetTaskIn) (*sdk.CallToolResult, any, error) {
-	if in.Agent == "" {
+	agent, err := r.resolveAgent(in.Agent)
+	if err != nil {
+		return nil, nil, err
+	}
+	if agent == "" {
 		return nil, nil, fmt.Errorf("agent ist Pflicht")
 	}
+	_ = agent
 	t, err := r.svc.GetTask(ctx, in.Task)
 	if err != nil {
 		return nil, nil, err

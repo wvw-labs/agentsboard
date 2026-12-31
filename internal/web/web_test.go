@@ -28,7 +28,7 @@ func newTestServer(t *testing.T) (*httptest.Server, *service.Service) {
 	svc := service.New(d)
 	log := slog.New(slog.NewTextHandler(discard{}, nil))
 	mcpH := sdk.NewStreamableHTTPHandler(func(*http.Request) *sdk.Server {
-		return appmcp.NewServer(svc, "")
+		return appmcp.NewServer(svc, "", "")
 	}, nil)
 	wsrv := New(svc, log, mcpH)
 	svc.SetChangeNotifier(wsrv.Notify)

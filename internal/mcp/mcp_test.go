@@ -23,7 +23,7 @@ func newTestServer(t *testing.T) (*sdk.Client, *service.Service) {
 	}
 	t.Cleanup(func() { d.Close() })
 	svc := service.New(d)
-	server := NewServer(svc, "")
+	server := NewServer(svc, "", "")
 	client := sdk.NewClient(&sdk.Implementation{Name: "test"}, nil)
 	ct, st := sdk.NewInMemoryTransports()
 	go func() { _ = server.Run(ctx, st) }()
@@ -86,7 +86,7 @@ func TestToolsEndToEnd(t *testing.T) {
 	client, _ := newTestServer(t)
 	ctx := context.Background()
 	ct, st := sdk.NewInMemoryTransports()
-	srv := NewServer(mustSvc(t), "")
+	srv := NewServer(mustSvc(t), "", "")
 	go func() { _ = srv.Run(ctx, st) }()
 	cs, err := client.Connect(ctx, ct, nil)
 	if err != nil {
@@ -285,7 +285,7 @@ func TestToolErrorsAreHelpful(t *testing.T) {
 	client, _ := newTestServer(t)
 	ctx := context.Background()
 	ct, st := sdk.NewInMemoryTransports()
-	srv := NewServer(mustSvc(t), "")
+	srv := NewServer(mustSvc(t), "", "")
 	go func() { _ = srv.Run(ctx, st) }()
 	cs, err := client.Connect(ctx, ct, nil)
 	if err != nil {
@@ -376,4 +376,39 @@ func repoRoot(t *testing.T) string {
 	t.Helper()
 	// Tests laufen im package-Verzeichnis; zwei Ebenen hoch.
 	return "../.."
+}
+
+func TestAgentSessionBinding(t *testing.T) {
+	svc := mustSvc(t)
+	ctx := context.Background()
+	p, _ := svc.CreateProject(ctx, "Bind", "x")
+	svc.CreateTask(ctx, p.Key, "Mira-Auftrag", "", "mira", 0, 0, 0, nil, "")
+	svc.CreateTask(ctx, p.Key, "Bob-Auftrag", "", "bob", 0, 0, 0, nil, "")
+
+	server := NewServer(svc, "agent", "mira")
+	client := sdk.NewClient(&sdk.Implementation{Name: "bind"}, nil)
+	ct, st := sdk.NewInMemoryTransports()
+	go func() { _ = server.Run(ctx, st) }()
+	cs, err := client.Connect(ctx, ct, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cs.Close()
+
+	// ohne agent-Parameter: bindung gilt
+	res := call(t, cs, "get_tasks", map[string]any{})
+	tasks, _ := res.StructuredContent.([]any)
+	if len(tasks) != 1 || tasks[0].(map[string]any)["owner"] != "mira" {
+		t.Fatalf("bindung: %+v", tasks)
+	}
+	// falscher Name: Fehler
+	if res := call(t, cs, "get_tasks", map[string]any{"agent": "bob"}); !res.IsError {
+		t.Fatal("falscher agent hätte fehlschlagen müssen")
+	}
+	// richtiger Name: ok
+	call(t, cs, "get_tasks", map[string]any{"agent": "mira"})
+	// set_agent mit fremdem Namen: Fehler
+	if res := call(t, cs, "set_agent", map[string]any{"agent": "bob"}); !res.IsError {
+		t.Fatal("set_agent fremd hätte fehlschlagen müssen")
+	}
 }
