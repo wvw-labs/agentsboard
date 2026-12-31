@@ -167,5 +167,5 @@ sprache via `language`).
 (setzt `agent_report`; die Lane verschiebt der Superadmin).
 
 Tasks sind immer über ID **oder** `KEY-n` (z.B. `KAN-3`) ansprechbar.
-Fixe Workflow-Lanes (Offen/In Bearbeitung/Review/Abgeschlossen) können nicht
-gelöscht oder umbenannt werden.
+Fixe Lanes (Backlog + Offen/In Bearbeitung/Review/Abgeschlossen) können nicht
+gelöscht oder umbenannt werden; `lane` akzeptiert die Lane-Namen (z.B. `Backlog`).
