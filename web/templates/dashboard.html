@@ -43,12 +43,14 @@
 </div>
 
 <dialog id="project-dialog" data-testid="project-dialog" aria-labelledby="project-dialog-title">
-  <form method="post" action="/projects" hx-post="/projects" hx-swap="none">
+  <form method="post" action="/projects" enctype="multipart/form-data" hx-post="/projects" hx-swap="none">
     <h2 id="project-dialog-title">{{i18n .Lang "dialog.projectTitle"}}</h2>
     <label for="project-name">{{i18n .Lang "dialog.name"}}</label>
-    <input id="project-name" name="name" required data-testid="project-name" value="{{.FormName}}">
+    <input id="project-name" name="name" data-testid="project-name" value="{{.FormName}}">
     <label for="project-desc">{{i18n .Lang "dialog.description"}}</label>
     <textarea id="project-desc" name="description" data-testid="project-description">{{.FormDesc}}</textarea>
+    <label for="project-import-file">{{i18n .Lang "dialog.importFile"}}</label>
+    <input id="project-import-file" type="file" name="markdown_file" accept=".md,text/markdown" data-testid="project-import-file">
     <div class="dialog-actions">
       <button type="button" class="btn ghost" onclick="document.getElementById('project-dialog').close()"><span class="btn-icon" aria-hidden="true">✕</span> {{i18n .Lang "dialog.cancel"}}</button>
       <button type="submit" class="btn primary" data-testid="project-create"><span class="btn-icon" aria-hidden="true">➕</span> {{i18n .Lang "dialog.create"}}</button>

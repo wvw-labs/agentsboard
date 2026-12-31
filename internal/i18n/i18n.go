@@ -51,6 +51,8 @@ var messages = map[string]map[string]string{
 		"dialog.name":         "Name",
 		"dialog.description":  "Beschreibung",
 		"dialog.cancel":       "Abbrechen",
+		"dialog.importFile": "Markdown-Datei importieren (optional)",
+		"settings.export": "Export (Markdown)",
 		"dialog.create":       "Anlegen",
 		// Board
 		"filter.owner":      "Owner",

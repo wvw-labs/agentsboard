@@ -1,5 +1,6 @@
 <div class="page-head">
   <h1>{{i18n .Lang "settings.title"}} – {{.Board.Project.Name}}</h1>
+  <a class="btn ghost" href="/projects/{{.Board.Project.ID}}/export" data-testid="project-export" download><span class="btn-icon" aria-hidden="true">⬇</span> {{i18n .Lang "settings.export"}}</a>
   <a class="btn ghost" href="/projects/{{.Board.Project.ID}}" data-testid="back-to-board"><span class="btn-icon" aria-hidden="true">←</span> {{i18n .Lang "settings.back"}}</a>
 </div>
 

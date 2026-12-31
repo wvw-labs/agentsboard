@@ -1,6 +1,7 @@
 package web
 
 import (
+	"io"
 	"bytes"
 	"encoding/json"
 	"errors"
@@ -241,6 +242,41 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 func (s *Server) createProject(w http.ResponseWriter, r *http.Request) {
 	name := r.FormValue("name")
 	desc := r.FormValue("description")
+	// optional: Markdown-Datei importiert Projekt + Tasks
+	if f, _, err := r.FormFile("markdown_file"); err == nil {
+		defer f.Close()
+		buf, rerr := io.ReadAll(f)
+		if rerr != nil {
+			http.Error(w, rerr.Error(), http.StatusBadRequest)
+			return
+		}
+		md := string(buf)
+		if name == "" {
+			for _, l := range strings.Split(md, "\n") {
+				if strings.HasPrefix(l, "# ") && !strings.HasPrefix(l, "## ") {
+					name = strings.TrimSpace(strings.TrimPrefix(l, "# "))
+					break
+				}
+			}
+		}
+		if name == "" {
+			name = "Import"
+		}
+		p, cerr := s.svc.CreateProject(r.Context(), name, desc)
+		if cerr != nil {
+			http.Error(w, cerr.Error(), statusFor(cerr))
+			return
+		}
+		if _, ierr := s.svc.ImportMarkdown(r.Context(), p.Key, md); ierr != nil {
+			http.Error(w, ierr.Error(), statusFor(ierr))
+			return
+		}
+		http.Redirect(w, r, "/projects/"+strconv.FormatInt(p.ID, 10), http.StatusSeeOther)
+		return
+	}
+	if name == "" {
+		name = "Import"
+	}
 	if _, err := s.svc.CreateProject(r.Context(), name, desc); err != nil {
 		s.renderFormError(w, r, "dashboard.html", err, map[string]any{
 			"Title":     "Dashboard",
