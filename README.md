@@ -153,6 +153,14 @@ Abgeschlossen; `- result:` als eingerückter Unterpunkt. Import (`import_project
 bestehende Keys werden aktualisiert, neue Zeilen angelegt, nicht erwähnte Tasks
 bleiben unangetastet.
 
+## CI & Release
+
+GitHub-Pipeline (`.github/workflows/ci.yml`): bei jedem Push/PR laufen
+Go-Tests und die E2E-Suite; ein Tag wie `0.0.1` (`0.*`/`v*`) baut zusätzlich
+statische Linux-Binaries (amd64/arm64), ein Multi-Arch-Docker-Image für
+`ghcr.io` und legt einen GitHub-Release mit allen Assets an. Nötig ist nur
+die Repo-Einstellung „Workflow permissions: Read and write" — kein Extra-Token.
+
 ## Tests
 
 ```bash
