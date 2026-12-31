@@ -94,6 +94,10 @@ func (d *DB) Tx(ctx context.Context, fn func(tx TxIface) error) error {
 // migrations are applied in order and are idempotent: each step runs at most
 // once, guarded by the schema_migrations table, and every statement uses
 // IF NOT EXISTS so re-running the whole set is also harmless.
+// Sauberes Endschema: eine frische DB entsteht aus genau diesen
+// CREATE-Statements — keine ALTER-Rundwege. Alte DBs haben ihre Versionen
+// schon in schema_migrations und überspringen alles (ihre Spalten bleiben,
+// totes agent_report stört nicht — der Code kennt es nicht mehr).
 var migrations = []string{
 	`CREATE TABLE IF NOT EXISTS projects (
 		id INTEGER PRIMARY KEY,
@@ -101,7 +105,9 @@ var migrations = []string{
 		name TEXT NOT NULL,
 		description TEXT NOT NULL DEFAULT '',
 		next_task_number INTEGER NOT NULL DEFAULT 1,
-		created_at TEXT NOT NULL
+		created_at TEXT NOT NULL,
+		archived INTEGER NOT NULL DEFAULT 0,
+		last_activity TEXT NOT NULL DEFAULT ''
 	);`,
 	`CREATE TABLE IF NOT EXISTS lanes (
 		id INTEGER PRIMARY KEY,
@@ -136,6 +142,7 @@ var migrations = []string{
 		position INTEGER NOT NULL,
 		description TEXT NOT NULL CHECK (length(description) >= 1 AND length(description) <= 255),
 		owner TEXT NOT NULL DEFAULT '',
+		result TEXT NOT NULL DEFAULT '',
 		label_id INTEGER REFERENCES labels(id) ON DELETE SET NULL,
 		module_id INTEGER REFERENCES modules(id) ON DELETE SET NULL,
 		priority_id INTEGER REFERENCES priorities(id) ON DELETE SET NULL,
@@ -150,17 +157,11 @@ var migrations = []string{
 		key TEXT PRIMARY KEY,
 		value TEXT NOT NULL
 	);`,
-	`ALTER TABLE projects ADD COLUMN archived INTEGER NOT NULL DEFAULT 0;`,
-	`ALTER TABLE projects ADD COLUMN last_activity TEXT NOT NULL DEFAULT '';`,
 	`CREATE TABLE IF NOT EXISTS project_owners (
 		project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
 		owner TEXT NOT NULL,
 		PRIMARY KEY (project_id, owner)
 	);`,
-	`ALTER TABLE tasks ADD COLUMN agent_report TEXT NOT NULL DEFAULT '';`,
-	`ALTER TABLE tasks ADD COLUMN result TEXT NOT NULL DEFAULT '';`,
-	// agent_report ist Geschichte: ein Task hat genau einen Owner, basta.
-	`ALTER TABLE tasks DROP COLUMN agent_report;`,
 }
 
 func (d *DB) migrate(ctx context.Context) error {

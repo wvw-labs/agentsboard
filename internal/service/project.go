@@ -154,9 +154,10 @@ func (s *Service) NormalizeLanes(ctx context.Context) error {
 					}
 				}
 			}
-			// Alles andere weg; Tasks gehen nach Backlog
-			if _, err := tx.ExecContext(ctx, fmt.Sprintf(`UPDATE tasks SET lane_id = (SELECT id FROM lanes WHERE project_id = ? AND name = ?) WHERE lane_id NOT IN (SELECT id FROM lanes WHERE project_id = ? AND name IN (%s))`, placeholders),
-				append([]any{pid, BacklogLane, pid}, names...)...); err != nil {
+			// Alles andere weg; Tasks gehen nach Backlog. Tasks NACH PROJEKT
+			// filterieren, sonst wandern fremde Tasks in diese Backlog-Lane.
+			if _, err := tx.ExecContext(ctx, fmt.Sprintf(`UPDATE tasks SET lane_id = (SELECT id FROM lanes WHERE project_id = ? AND name = ?) WHERE project_id = ? AND lane_id NOT IN (SELECT id FROM lanes WHERE project_id = ? AND name IN (%s))`, placeholders),
+				append([]any{pid, BacklogLane, pid, pid}, names...)...); err != nil {
 				return err
 			}
 			if _, err := tx.ExecContext(ctx, fmt.Sprintf(`DELETE FROM lanes WHERE project_id = ? AND name NOT IN (%s)`, placeholders),

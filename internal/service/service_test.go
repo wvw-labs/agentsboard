@@ -552,6 +552,29 @@ func TestTaskRefByIDAndKey(t *testing.T) {
 	}
 }
 
+func TestNormalizeLanesKeepsTasksInOwnProject(t *testing.T) {
+	s, ctx := newSvc(t)
+	p1 := mustCreate(t, s, ctx, "Alpha")
+	p2 := mustCreate(t, s, ctx, "Beta")
+	if _, err := s.CreateTask(ctx, p1.Key, "A-Task", "", "", 0, 0, 0, nil, "Offen"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CreateTask(ctx, p2.Key, "B-Task", "", "", 0, 0, 0, nil, "In Bearbeitung"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.NormalizeLanes(ctx); err != nil {
+		t.Fatal(err)
+	}
+	b1, _ := s.GetBoard(ctx, p1.Key)
+	b2, _ := s.GetBoard(ctx, p2.Key)
+	if len(b1.Tasks) != 1 || b1.Tasks[0].ProjectID != p1.ID || b1.Tasks[0].LaneName != "Offen" {
+		t.Fatalf("alpha: %+v", b1.Tasks)
+	}
+	if len(b2.Tasks) != 1 || b2.Tasks[0].ProjectID != p2.ID || b2.Tasks[0].LaneName != "In Bearbeitung" {
+		t.Fatalf("beta: %+v", b2.Tasks)
+	}
+}
+
 func TestMetadataAddUpdateReorder(t *testing.T) {
 	s, ctx := newSvc(t)
 	p := mustCreate(t, s, ctx, "MetaOps")
