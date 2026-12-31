@@ -30,6 +30,15 @@ Agenten trauen.**
   Feldtrenner `§`, Beschreibung mit `Titel: Beschreibung`.
 - **Live ohne Reload**: SSE pusht jede Mutation in alle offenen Boards —
   Agent-Änderung erscheint, während der Mensch zuschaut.
+- **Export/Import im UI**: Projekt-Settings haben einen ⬇ Export-Knopf
+  (Markdown-Download); das New-Project-Modal nimmt eine Markdown-Datei an —
+  optional mit „Überschreiben" (bestehendes Projekt annehmen) oder
+  „Umbenennen" (neuer Key bei Kollision).
+- **Lane-Focus**: ⤢ in jedem Lane-Header bläst eine Lane auf die volle
+  Breite, nochmal Klick retour — überlebt Live-Refreshes.
+- **Agent-Verwaltung**: globale Agent-Namen (je eigene MCP-URL mit
+  `?agent=<name>`, Copy-Button) + Projekt-Zuweisung; Entfernen nur mit
+  Übertragung offener Tasks auf einen anderen Agenten (Modal).
 - **Null Dependencies**: Go-Binary + SQLite + Vanilla-CSS. Ein Container, ein
   Volume, kein npm, kein Framework, kein Build-Schmerz.
 - **Keine Auth, kein Blödsinn**: LAN-Tool für Teams, die sich trauen. Wer es
@@ -46,7 +55,7 @@ Ergebnis abgenommen.
 ## Features
 
 - **Kanban-Board** mit fixem 5-Lane-Workflow: **Backlog** (immer erste Lane,
-  zählt nicht als „offen“) → Offen → In Bearbeitung → Review → Abgeschlossen.
+  zählt nicht als „offen“) → Offen → In Arbeit → Review → Abgeschlossen.
   Alle Lanes sind fix, nicht löschbar, keine Custom-Lanes. Lane = Status:
   Drag & Drop (oder Select im Task-Modal) ändert den Status.
 - **Live-Updates** via SSE (`GET /events`, gleicher Port): Jede Mutation —
@@ -128,14 +137,18 @@ curl -O http://127.0.0.1:8080/projects/TAPLIS/export   # oder MCP export_project
 
 Menü- & Zapfanlagen-Verwaltung für die Bar
 
-## In Bearbeitung
+## In Arbeit
 
 - [+] MOBILE-2 § 2027-01-21 § @carol § task/backend/medium — Push-Notifications einbauen
   - result: FCM + APNs integriert, Rollout startet
 ```
 
-Zeilengrammatik: `- [marker] KEY § due § @owner § label § modul § priorität: Beschreibung` (feste §-Slots; der Doppelpunkt lebt nur in der Beschreibung als "Titel: Beschreibung"),
-Marker `[-]` Backlog, `[ ]` Offen, `[+]` In Bearbeitung, `[~]` Review, `[x]`
+Im UI: ⬇ Export in den Projekt-Settings; Import über das Datei-Feld im
+New-Project-Modal (mit Überschreiben-Checkbox). Zeilengrammatik:
+`- [marker] KEY § due § @owner § label § modul § priorität: Beschreibung`
+(feste §-Slots; der Doppelpunkt lebt nur in der Beschreibung als
+"Titel: Beschreibung"),
+Marker `[-]` Backlog, `[ ]` Offen, `[+]` In Arbeit, `[~]` Review, `[x]`
 Abgeschlossen; `- result:` als eingerückter Unterpunkt. Import (`import_project_markdown`):
 bestehende Keys werden aktualisiert, neue Zeilen angelegt, nicht erwähnte Tasks
 bleiben unangetastet.
@@ -229,5 +242,5 @@ sprache via `language`).
 **Agent:** `set_agent`, `get_tasks`, `agent_get_task`.
 
 Tasks sind immer über ID **oder** `KEY-n` (z.B. `KAN-3`) ansprechbar.
-Fixe Lanes (Backlog + Offen/In Bearbeitung/Review/Abgeschlossen) können nicht
+Fixe Lanes (Backlog + Offen/In Arbeit/Review/Abgeschlossen) können nicht
 gelöscht oder umbenannt werden; `lane` akzeptiert die Lane-Namen (z.B. `Backlog`).
