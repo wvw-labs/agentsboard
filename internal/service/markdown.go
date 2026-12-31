@@ -18,7 +18,7 @@ import (
 //
 //	## Lane-Name
 //
-//	- [marker] KEY · due YYYY-MM-DD · @owner · label/module/priority — Beschreibung
+//	- [marker] KEY § due YYYY-MM-DD § @owner § label/module/priority — Beschreibung
 //	  - result: Übergabe-Notiz
 //
 // Marker: [-] Backlog, [ ] Offen, [+] In Bearbeitung, [~] Review, [x] Abgeschlossen.
@@ -84,10 +84,10 @@ func (s *Service) ExportMarkdown(ctx context.Context, ref string) (string, error
 			sb.WriteString("- [" + markerForLane(l.Name) + "]")
 			sb.WriteString(" " + t.Key)
 			if t.DueDate != nil {
-				fmt.Fprintf(&sb, " · %s", t.DueDate.Format("2006-01-02"))
+				fmt.Fprintf(&sb, " § %s", t.DueDate.Format("2006-01-02"))
 			}
 			if t.Owner != "" {
-				fmt.Fprintf(&sb, " · @%s", t.Owner)
+				fmt.Fprintf(&sb, " § @%s", t.Owner)
 			}
 			meta := []string{}
 			if t.LabelName != "" {
@@ -100,7 +100,7 @@ func (s *Service) ExportMarkdown(ctx context.Context, ref string) (string, error
 				meta = append(meta, t.PriorityName)
 			}
 			if len(meta) > 0 {
-				fmt.Fprintf(&sb, " · %s", strings.Join(meta, "/"))
+				fmt.Fprintf(&sb, " § %s", strings.Join(meta, "/"))
 			}
 			fmt.Fprintf(&sb, " — %s\n", t.Description)
 			if t.Result != "" {
@@ -207,7 +207,7 @@ func (s *Service) ImportMarkdown(ctx context.Context, ref, md string) (ImportRes
 			meta = mm
 			rest = strings.Replace(rest, mm, "", 1)
 		}
-		desc := strings.TrimSpace(strings.TrimLeft(rest, "·—: ,-"))
+		desc := strings.TrimSpace(strings.TrimLeft(rest, "§—: ,-"))
 		if desc == "" && key != "" {
 			desc = key
 		}

@@ -109,11 +109,11 @@ Menü- & Zapfanlagen-Verwaltung für die Bar
 
 ## In Bearbeitung
 
-- [+] MOBILE-2 · 2027-01-21 · @carol · task/backend/medium — Push-Notifications einbauen
+- [+] MOBILE-2 § 2027-01-21 § @carol § task/backend/medium — Push-Notifications einbauen
   - result: FCM + APNs integriert, Rollout startet
 ```
 
-Zeilengrammatik: `- [marker] KEY · due · @owner · label/modul/priorität — Beschreibung`,
+Zeilengrammatik: `- [marker] KEY § due § @owner § label/modul/priorität — Beschreibung`,
 Marker `[-]` Backlog, `[ ]` Offen, `[+]` In Bearbeitung, `[~]` Review, `[x]`
 Abgeschlossen; `- result:` als eingerückter Unterpunkt. Import (`import_project_markdown`):
 bestehende Keys werden aktualisiert, neue Zeilen angelegt, nicht erwähnte Tasks
