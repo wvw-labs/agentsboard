@@ -71,7 +71,7 @@ func main() {
 	}
 
 	if *mcpMode {
-		server := appmcp.NewServer(svc)
+		server := appmcp.NewServer(svc, "")
 		log.Info("mcp stdio", "db", *dbPath)
 		if err := server.Run(ctx, &sdk.StdioTransport{}); err != nil && !errors.Is(err, context.Canceled) {
 			log.Error("mcp", "err", err)
@@ -80,8 +80,9 @@ func main() {
 		return
 	}
 
-	mcpHandler := sdk.NewStreamableHTTPHandler(func(*http.Request) *sdk.Server {
-		return appmcp.NewServer(svc)
+	mcpHandler := sdk.NewStreamableHTTPHandler(func(r *http.Request) *sdk.Server {
+		// ?role=agent liefert nur das Agent-Toolset; sonst alles (Orchestrator).
+		return appmcp.NewServer(svc, r.URL.Query().Get("role"))
 	}, nil)
 	wsrv := web.New(svc, log, mcpHandler)
 	// Jede Mutation (Web oder MCP) stößt ein SSE-Event an → Board aktualisiert sich live.

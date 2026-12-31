@@ -14,8 +14,11 @@ import (
 	"agentsboard/internal/service"
 )
 
-// NewServer builds the MCP server with all Kanban tools.
-func NewServer(svc *service.Service) *sdk.Server {
+// NewServer builds the MCP server. role "agent" bekommt nur das Agent-Toolset
+// (Queue, Tasks anlegen/ändern/bewegen, Board lesen); alles andere ist
+// Superadmin/Orchestrator. Leerer role = alles.
+func NewServer(svc *service.Service, role string) *sdk.Server {
+	orch := role != "agent"
 	s := sdk.NewServer(&sdk.Implementation{
 		Name:    "agentsboard",
 		Version: "1.0.0",
@@ -25,23 +28,31 @@ func NewServer(svc *service.Service) *sdk.Server {
 
 	reg := &registry{svc: svc}
 	sdk.AddTool(s, &sdk.Tool{Name: "list_projects", Description: "List alle Projekte mit Statistik (Taskzahlen, Fortschritt, überfällig)."}, reg.listProjects)
-	sdk.AddTool(s, &sdk.Tool{Name: "create_project", Description: "Legt ein Projekt an. Defaults (Lanes Backlog/Offen/In Bearbeitung/Abgeschlossen, Labels task/bug/feature/doc, Module frontend/backend/database, Prioritäten none..urgent) werden automatisch angelegt. Der Projekt-Key wird aus dem Namen abgeleitet."}, reg.createProject)
-	sdk.AddTool(s, &sdk.Tool{Name: "update_project", Description: "Aktualisiert Name und/oder Beschreibung eines Projekts. Nur angegebene Felder ändern. Projekt per ID oder Key."}, reg.updateProject)
-	sdk.AddTool(s, &sdk.Tool{Name: "delete_project", Description: "Löscht ein Projekt inklusive aller Lanes, Labels, Module, Prioritäten und Tasks."}, reg.deleteProject)
+	if orch {
+		sdk.AddTool(s, &sdk.Tool{Name: "create_project", Description: "Legt ein Projekt an. Defaults (Lanes Backlog/Offen/In Bearbeitung/Abgeschlossen, Labels task/bug/feature/doc, Module frontend/backend/database, Prioritäten none..urgent) werden automatisch angelegt. Der Projekt-Key wird aus dem Namen abgeleitet."}, reg.createProject)
+		sdk.AddTool(s, &sdk.Tool{Name: "update_project", Description: "Aktualisiert Name und/oder Beschreibung eines Projekts. Nur angegebene Felder ändern. Projekt per ID oder Key."}, reg.updateProject)
+		sdk.AddTool(s, &sdk.Tool{Name: "delete_project", Description: "Löscht ein Projekt inklusive aller Lanes, Labels, Module, Prioritäten und Tasks."}, reg.deleteProject)
+	}
 	sdk.AddTool(s, &sdk.Tool{Name: "get_project_board", Description: "Liefert den vollständigen Projekt-Board-Stand: Lanes, Labels, Module, Prioritäten und alle Tasks."}, reg.getBoard)
-	sdk.AddTool(s, &sdk.Tool{Name: "configure_project_metadata", Description: "Verwaltet Lanes, Labels, Module und Prioritäten. action: add (name; optional color, is_done für Lanes, position/target für Lane-Reihenfolge), update (id, name, optional color/is_done), delete (id; Lanes mit Tasks brauchen target=Ziel-Lane-ID, letzte Lane nicht löschbar), reorder (id, position 0-basiert; für Lanes und Prioritäten). Label/Modul/Priorität löschen setzt das Feld der betroffenen Tasks auf NULL."}, reg.configureMetadata)
+	if orch {
+		sdk.AddTool(s, &sdk.Tool{Name: "configure_project_metadata", Description: "Verwaltet Lanes, Labels, Module und Prioritäten. action: add (name; optional color, is_done für Lanes, position/target für Lane-Reihenfolge), update (id, name, optional color/is_done), delete (id; Lanes mit Tasks brauchen target=Ziel-Lane-ID, letzte Lane nicht löschbar), reorder (id, position 0-basiert; für Lanes und Prioritäten). Label/Modul/Priorität löschen setzt das Feld der betroffenen Tasks auf NULL."}, reg.configureMetadata)
+	}
 	sdk.AddTool(s, &sdk.Tool{Name: "create_task", Description: "Legt einen Task an. description: 1–255 Zeichen. lane: Lane-Name oder -ID (leer = erste Lane). label/module/priority: Name innerhalb des Projekts (leer = nicht gesetzt). due_date: YYYY-MM-DD oder RFC3339. Der Task bekommt die Kennung KEY-n."}, reg.createTask)
 	sdk.AddTool(s, &sdk.Tool{Name: "get_task", Description: "Liest einen Task per ID oder KEY-n (z.B. \"KAN-3\")."}, reg.getTask)
 	sdk.AddTool(s, &sdk.Tool{Name: "update_task", Description: "Aktualisiert einen Task (ID oder KEY-n). Weggelassene Felder bleiben unverändert. Leerer String leert owner/label/module/priority explizit; clear_due_date=true entfernt das Fälligkeitsdatum."}, reg.updateTask)
 	sdk.AddTool(s, &sdk.Tool{Name: "move_task", Description: "Verschiebt einen Task in eine andere Lane (lane: Name oder ID) und optional an Position (0-basiert, Task rutscht dort ein)."}, reg.moveTask)
-	sdk.AddTool(s, &sdk.Tool{Name: "delete_task", Description: "Löscht einen Task (ID oder KEY-n). Die Task-Nummer wird nicht wiederverwendet."}, reg.deleteTask)
-	sdk.AddTool(s, &sdk.Tool{Name: "archive_project", Description: "Archiviert oder stellt ein Projekt wieder her (Superadmin)."}, reg.archiveProject)
+	if orch {
+		sdk.AddTool(s, &sdk.Tool{Name: "delete_task", Description: "Löscht einen Task (ID oder KEY-n). Die Task-Nummer wird nicht wiederverwendet."}, reg.deleteTask)
+		sdk.AddTool(s, &sdk.Tool{Name: "archive_project", Description: "Archiviert oder stellt ein Projekt wieder her (Superadmin)."}, reg.archiveProject)
+	}
 	sdk.AddTool(s, &sdk.Tool{Name: "agent_get_tasks", Description: "AGENT: Liefert die Aufträge eines Owners. agent ist Pflicht. project/lane/limit optional."}, reg.agentGetTasks)
 	sdk.AddTool(s, &sdk.Tool{Name: "agent_get_task", Description: "AGENT: Liefert einen Task (per ID oder KEY-n). agent ist Pflicht."}, reg.agentGetTask)
 	sdk.AddTool(s, &sdk.Tool{Name: "set_agent", Description: "Legt fest, als welcher Owner (Agent) der MCP-Client unterwegs ist. Bei stdio gilt das für die Verbindung, bei HTTP prozessweit; alternativ kann agent auch pro Tool-Aufruf mitgegeben werden."}, reg.setAgent)
 	sdk.AddTool(s, &sdk.Tool{Name: "get_tasks", Description: "Liefert Tasks eines Owners (Agent). agent optional (sonst der aktuell gesetzte Agent), project optional (Key), limit optional."}, reg.getTasks)
-	sdk.AddTool(s, &sdk.Tool{Name: "get_global_settings", Description: "Liefert die globalen Einstellungen: Owner-Liste und Defaults (Lanes/Labels/Module/Prioritäten) für neue Projekte."}, reg.getGlobalSettings)
-	sdk.AddTool(s, &sdk.Tool{Name: "update_global_settings", Description: "Ändert die globalen Einstellungen. section: owners|lanes|labels|modules|priorities|language; action: add|delete; Felder: name, color (labels/priorities), is_done (lanes); language: name=de|en. Gibt die aktualisierten Einstellungen zurück."}, reg.updateGlobalSettings)
+	if orch {
+		sdk.AddTool(s, &sdk.Tool{Name: "get_global_settings", Description: "Liefert die globalen Einstellungen: Owner-Liste und Defaults (Lanes/Labels/Module/Prioritäten) für neue Projekte."}, reg.getGlobalSettings)
+		sdk.AddTool(s, &sdk.Tool{Name: "update_global_settings", Description: "Ändert die globalen Einstellungen. section: owners|lanes|labels|modules|priorities|language; action: add|delete; Felder: name, color (labels/priorities), is_done (lanes); language: name=de|en. Gibt die aktualisierten Einstellungen zurück."}, reg.updateGlobalSettings)
+	}
 	sdk.AddTool(s, &sdk.Tool{Name: "search_tasks", Description: "Suche Tasks über alle Projekte (oder eins per project) nach owner, priority (Name), status (open, done oder Lane-Name), due_before/due_after (YYYY-MM-DD oder RFC3339), overdue (bool), text (Teilsuche in Beschreibung) und limit."}, reg.searchTasks)
 	return s
 }
