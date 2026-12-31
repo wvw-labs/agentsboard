@@ -12,7 +12,6 @@ können.
 
 ![Einstellungen](docs/screenshots/settings.png)
 
-![Dashboard (EN)](docs/screenshots/dashboard-en.png)
 
 ## Warum AgentsBoard?
 
