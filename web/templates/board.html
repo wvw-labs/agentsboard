@@ -3,7 +3,6 @@
     <h1>{{.Board.Project.Key}} – {{.Board.Project.Name}}</h1>
     {{if .Board.Project.Description}}<p class="muted">{{.Board.Project.Description}}</p>{{end}}
   </div>
-  <a class="btn ghost icon-btn" href="/projects/{{.Board.Project.ID}}/settings" aria-label="{{i18n .Lang "board.settings"}}" title="{{i18n .Lang "board.settings"}}" data-testid="open-settings"><span class="btn-icon" aria-hidden="true">⚙️</span></a>
 </div>
 
 <div id="board-live">
@@ -45,6 +44,7 @@
     <button type="button" class="search-clear" data-testid="filter-text-clear" aria-label="{{i18n .Lang "filter.clear"}}">×</button>
   </span>
   <a class="btn ghost small" href="/projects/{{.Board.Project.ID}}" data-testid="filter-reset" title="{{i18n .Lang "filter.reset"}}"><span class="btn-icon" aria-hidden="true">↺</span></a>
+  <a class="btn ghost icon-btn filter-settings" href="/projects/{{.Board.Project.ID}}/settings" aria-label="{{i18n .Lang "board.settings"}}" title="{{i18n .Lang "board.settings"}}" data-testid="open-settings"><span class="btn-icon" aria-hidden="true">⚙️</span></a>
 </form>
 
 <div class="board" data-testid="board">
@@ -71,7 +71,16 @@
           {{if .LabelID}}<span class="badge" style="background: {{.LabelColor}}">{{.LabelName}}</span>{{end}}
           {{if .PriorityID}}<span class="badge prio" style="border-color: {{.PriorityColor}}">{{.PriorityName}}</span>{{end}}
         </div>
-        <p class="card-desc">{{.Description}}</p>
+        {{$task := .}}
+        <p class="card-desc">{{descTitle $task.Description}}</p>
+        {{with descSubs $task.Description}}
+        <ul class="card-subs">
+          {{range $i, $s := .}}
+          <li><button type="button" class="sub-toggle" data-testid="task-sub-{{$task.ID}}-{{$i}}"
+                  onclick="cycleSubtask({{$task.ID}}, {{$i}})" title="Status wechseln">[{{$s.Marker}}]</button> {{$s.Text}}</li>
+          {{end}}
+        </ul>
+        {{end}}
         <div class="card-meta">
           {{if .Owner}}<span class="owner" data-testid="task-owner-{{.ID}}">{{.Owner}}</span>{{end}}
           {{if .Result}}<span class="result-indicator" title="{{i18n $.Lang "modal.result"}}" data-testid="task-result-{{.ID}}">📄</span>{{end}}

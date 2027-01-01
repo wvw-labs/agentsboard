@@ -580,3 +580,35 @@ func TestBoardStateEndpoint(t *testing.T) {
 		t.Fatalf("gefiltert: %+v", filtered.Tasks)
 	}
 }
+
+// Mehrzeilige Beschreibung mit Subtask-Schritten: Board rendert die
+// Checkbox-Zeilen, das Update erhält sie.
+func TestSubtaskStepsRenderAndPersist(t *testing.T) {
+	ts, svc := newTestServer(t)
+	ctx := context.Background()
+	p, _ := svc.CreateProject(ctx, "Sub Steps Web", "")
+	desc := "Setup\n- [-] Repo klonen\n- [ ] Bauen\n- [x] Deployen"
+	tk, err := svc.CreateTask(ctx, p.Key, desc, "", "alice", 0, 0, 0, nil, "Offen")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res := do(t, ts, "GET", "/projects/1", nil, nil)
+	body := mustBody(t, res)
+	if !strings.Contains(body, "card-subs") || !strings.Contains(body, "Repo klonen") || !strings.Contains(body, "cycleSubtask(") {
+		t.Fatalf("board rendert keine subtasks: %s", body)
+	}
+	// Update mit geänderter Beschreibung (Schritt-Status gewechselt)
+	newDesc := "Setup\n- [ ] Repo klonen\n- [ ] Bauen\n- [x] Deployen"
+	res = do(t, ts, "POST", "/projects/1/tasks/"+itoa(tk.ID), url.Values{
+		"description": {newDesc}, "result": {""}, "owner": {"alice"},
+		"label_id": {"0"}, "module_id": {"0"}, "priority_id": {"0"},
+		"lane_id": {"2"},
+	}, nil)
+	if res.StatusCode != 200 {
+		t.Fatalf("update: %d %s", res.StatusCode, mustBody(t, res))
+	}
+	got, _ := svc.GetTask(ctx, tk.Key)
+	if got.Description != newDesc {
+		t.Fatalf("beschreibung: %q", got.Description)
+	}
+}

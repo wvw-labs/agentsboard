@@ -671,9 +671,9 @@ func TestReservedCharValidation(t *testing.T) {
 	if _, err := s.CreateTask(ctx, p.Key, "Task", "", "mi§ra", 0, 0, 0, nil, ""); err == nil {
 		t.Fatal("owner mit § hätte fehlschlagen müssen")
 	}
-	// Beschreibung mit Newline
-	if _, err := s.CreateTask(ctx, p.Key, "zeile1\nzeile2", "", "mira", 0, 0, 0, nil, ""); err == nil {
-		t.Fatal("multiline-beschreibung hätte fehlschlagen müssen")
+	// Mehrzeilige Beschreibung ist erlaubt: Zeile 1 = Titel, weitere = Schritte
+	if _, err := s.CreateTask(ctx, p.Key, "zeile1\n- [ ] zeile2", "", "mira", 0, 0, 0, nil, ""); err != nil {
+		t.Fatalf("multiline-beschreibung: %v", err)
 	}
 	// § und : in der Beschreibung sind erlaubt
 	tk, err := s.CreateTask(ctx, p.Key, "Titel: Beschreibung § mit Sonderzeichen", "", "mira", 0, 0, 0, nil, "")
@@ -1326,3 +1326,40 @@ func TestLaneFilterBeforeLimit(t *testing.T) {
 		t.Fatalf("tasks: %+v", tasks)
 	}
 }
+
+// Mehrzeilige Beschreibungen mit Subtask-Schritten überleben den
+// Markdown-Roundtrip.
+func TestMultilineDescriptionRoundTrip(t *testing.T) {
+	s, ctx := newSvc(t)
+	p := mustCreate(t, s, ctx, "Sub Steps")
+	desc := "Titel: Setup\n- [-] Repo klonen\n- [ ] Bauen\n- [+] Testen\n- [~] Review\n- [x] Deployen"
+	tk, err := s.CreateTask(ctx, p.Key, desc, "", "alice", 0, 0, 0, nil, "Offen")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if service_DescTitle(tk.Description) != "Titel: Setup" {
+		t.Fatalf("title = %q", tk.Description)
+	}
+	subs := service_DdescSubs(tk.Description)
+	if len(subs) != 5 || subs[0].Marker != "-" || subs[4].Marker != "x" {
+		t.Fatalf("subs = %+v", subs)
+	}
+	md, err := s.ExportMarkdown(ctx, p.Key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(md, "    - [ ] Bauen") {
+		t.Fatalf("export ohne eingerückten Schritt:\n%s", md)
+	}
+	p2 := mustCreate(t, s, ctx, "Sub Steps Zwei")
+	if _, err := s.ImportMarkdown(ctx, p2.Key, md); err != nil {
+		t.Fatal(err)
+	}
+	b2, _ := s.GetBoard(ctx, p2.Key)
+	if len(b2.Tasks) != 1 || b2.Tasks[0].Description != desc {
+		t.Fatalf("roundtrip: %+v", b2.Tasks)
+	}
+}
+
+func service_DescTitle(d string) string        { return DescTitle(d) }
+func service_DdescSubs(d string) []SubTaskStep { return DescSubs(d) }

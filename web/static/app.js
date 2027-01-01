@@ -26,6 +26,41 @@
     showToast("Fehler " + (xhr.status || "?") + (txt ? ": " + txt : ""));
   });
 
+  // --- Subtask-Schritte: Klick zyklert den Status durch die fixen
+  // Lane-Status ([-] Backlog, [ ] Offen, [+] In Arbeit, [~] Review, [x] Abgeschlossen).
+  window.cycleSubtask = function (taskId, idx) {
+    var pid = currentProjectId();
+    fetch("/projects/" + pid + "/board-state")
+      .then(function (r) { return r.json(); })
+      .then(function (payload) {
+        var t = null;
+        payload.tasks.forEach(function (x) { if (x.id === taskId) t = x; });
+        if (!t) return;
+        var lines = t.description.split("\n");
+        var li = idx + 1; // Zeile 1 = Titel
+        if (li >= lines.length) return;
+        var m = lines[li].match(/^- \[(.)\] (.*)$/);
+        if (!m) return;
+        var order = ["-", " ", "+", "~", "x"];
+        var next = order[(order.indexOf(m[1]) + 1) % order.length];
+        lines[li] = "- [" + next + "] " + m[2];
+        var fd = new FormData();
+        fd.set("description", lines.join("\n"));
+        fd.set("result", t.result || "");
+        fd.set("owner", t.owner || "");
+        fd.set("label_id", t.label_id || "0");
+        fd.set("module_id", t.module_id || "0");
+        fd.set("priority_id", t.priority_id || "0");
+        fd.set("lane_id", t.lane_id);
+        if (t.due) fd.set("due_date", t.due);
+        return fetch("/projects/" + pid + "/tasks/" + taskId, { method: "POST", body: fd });
+      })
+      .then(function (r) {
+        if (r && !r.ok) showToast("Schritt konnte nicht gespeichert werden.");
+      })
+      .catch(function () { showToast("Netzwerkfehler beim Speichern des Schritts."); });
+  };
+
   // --- Toast ---
   window.showToast = function (msg) {
     var t = document.getElementById("toast");
@@ -178,7 +213,22 @@
       html += '<span class="badge prio" style="border-color: ' + escHtml(t.priority_color) + '">' + escHtml(t.priority_name) + '</span>';
     }
     html += '</div>';
-    html += '<p class="card-desc">' + escHtml(t.description) + '</p>';
+    var descLines = String(t.description || "").split("\n");
+    html += '<p class="card-desc">' + escHtml(descLines[0]) + '</p>';
+    var subs = [];
+    for (var di = 1; di < descLines.length; di++) {
+      var sm = descLines[di].match(/^- \[(.)\] (.*)$/);
+      if (sm) subs.push({ marker: sm[1], text: sm[2], idx: di - 1 });
+    }
+    if (subs.length) {
+      html += '<ul class="card-subs">';
+      subs.forEach(function (s) {
+        html += '<li><button type="button" class="sub-toggle" data-testid="task-sub-' + t.id + '-' + s.idx +
+          '" onclick="cycleSubtask(' + t.id + ', ' + s.idx + ')" title="Status wechseln">[' + escHtml(s.marker) + ']</button> ' +
+          escHtml(s.text) + '</li>';
+      });
+      html += '</ul>';
+    }
     html += '<div class="card-meta">';
     if (t.owner) {
       html += '<span class="owner" data-testid="task-owner-' + t.id + '">' + escHtml(t.owner) + '</span>';

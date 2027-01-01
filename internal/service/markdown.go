@@ -104,7 +104,17 @@ func (s *Service) ExportMarkdown(ctx context.Context, ref string) (string, error
 			}
 			// feste §-Slots: key, due, owner, label, modul, prio, description.
 			// ":" lebt nur in der Beschreibung (Titel: Beschreibung).
-			fmt.Fprintf(&sb, "%s § %s § %s § %s\n", labelStr, modStr, prioStr, t.Description)
+			// Mehrzeilige Beschreibung (Subtask-Schritte): Folgezeilen mit
+			// 4 Spaces einrücken — wie beim result.
+			descLines := strings.Split(t.Description, "\n")
+			fmt.Fprintf(&sb, "%s § %s § %s § %s\n", labelStr, modStr, prioStr, descLines[0])
+			for _, cont := range descLines[1:] {
+				if cont == "" {
+					sb.WriteString("    \n")
+				} else {
+					sb.WriteString("    " + cont + "\n")
+				}
+			}
 			if t.Result != "" {
 				// Mehrzeilige Results: Folgezeilen mit 4 Spaces einrücken,
 				// Leerzeilen als "    " schreiben (überleben den Import).
@@ -328,6 +338,19 @@ func (s *Service) ImportMarkdown(ctx context.Context, ref, md string) (ImportRes
 			}
 			if desc == "" && key != "" {
 				desc = key
+			}
+			// Mehrzeilige Beschreibung: eingerückte Folgezeilen (4 Spaces)
+			// gehören zum Description-Slot und werden zusammengesetzt.
+			for i+1 < len(rawLines) && strings.HasPrefix(rawLines[i+1], "    ") {
+				i++
+				cont := strings.TrimSpace(rawLines[i])
+				if cont == "" {
+					if desc != "" {
+						desc += "\n"
+					}
+					continue
+				}
+				desc = strings.TrimSpace(desc + "\n" + cont)
 			}
 			var labelID, moduleID, prioID *int64
 			if id, ok := labelIDs[labelStr]; labelStr != "" && ok {

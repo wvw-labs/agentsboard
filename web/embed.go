@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"agentsboard/internal/i18n"
+	"agentsboard/internal/service"
 )
 
 //go:embed templates/*.html
@@ -31,9 +32,11 @@ func init() {
 	}
 	Static = sub
 	funcMap := template.FuncMap{
-		"percent": func(f float64) int { return int(f*100 + 0.5) },
-		"sub":     func(a, b int) int { return a - b },
-		"plus":    func(a, b int) int { return a + b },
+		"percent":   func(f float64) int { return int(f*100 + 0.5) },
+		"sub":       func(a, b int) int { return a - b },
+		"plus":      func(a, b int) int { return a + b },
+		"descTitle": service.DescTitle,
+		"descSubs":  service.DescSubs,
 		"dateUI": func(t *time.Time) string {
 			if t == nil {
 				return ""

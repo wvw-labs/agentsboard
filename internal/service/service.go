@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 
@@ -215,23 +216,72 @@ func validateMetaName(name string) error {
 	return nil
 }
 
-// validateDescription trims and enforces the 1–255 rune rule.
+// validateDescription trims and enforces the 1–255 rune rule for the title
+// (first line). Additional lines are subtask steps ('- [marker] text'),
+// each ≤255 runes; total ≤10000 runes.
 // § und : sind erlaubt (Beschreibung ist der letzte Slot und darf beides
-// enthalten); Zeilenumbrüche kippen das eine-Zeile-Format.
+// enthalten).
 func validateDescription(desc string) (string, error) {
 	desc = strings.TrimSpace(desc)
-	if strings.Contains(desc, "\n") {
-		return "", vErr("Beschreibung darf keine Zeilenumbrüche enthalten (eine Zeile pro Task).")
-	}
-	n := len([]rune(desc))
+	lines := strings.Split(desc, "\n")
+	title := strings.TrimSpace(lines[0])
+	n := len([]rune(title))
 	if n < 1 {
 		return "", vErr("Beschreibung ist Pflicht (1–255 Zeichen).")
 	}
 	if n > 255 {
-		return "", vErr("Beschreibung hat %d Zeichen, maximal sind 255 erlaubt.", n)
+		return "", vErr("Beschreibung (Titelzeile) hat %d Zeichen, maximal sind 255 erlaubt.", n)
 	}
-	return desc, nil
+	out := []string{title}
+	total := n
+	for _, l := range lines[1:] {
+		l = strings.TrimSpace(l)
+		if l == "" {
+			continue
+		}
+		ln := len([]rune(l))
+		if ln > 255 {
+			return "", vErr("Schritt %q hat %d Zeichen, maximal sind 255 erlaubt.", l, ln)
+		}
+		total += ln + 1
+		if total > 10000 {
+			return "", vErr("Beschreibung ist zu groß (max. 10000 Zeichen).")
+		}
+		out = append(out, l)
+	}
+	return strings.Join(out, "\n"), nil
 }
+
+// SubTaskStep ist ein abgehakter/ offener Schritt in einer mehrzeiligen
+// Beschreibung: '- [marker] text'.
+type SubTaskStep struct {
+	Marker string // [-] [ ] [+] [~] [x]
+	Text   string
+}
+
+// DescTitle liefert die erste Zeile einer (möglicherweise mehrzeiligen)
+// Beschreibung.
+func DescTitle(desc string) string {
+	if i := strings.Index(desc, "\n"); i >= 0 {
+		return desc[:i]
+	}
+	return desc
+}
+
+// DescSubs extrahiert die Subtask-Zeilen ('- [marker] text') aus einer
+// Beschreibung; andere Zeilen werden ignoriert.
+func DescSubs(desc string) []SubTaskStep {
+	var out []SubTaskStep
+	for _, l := range strings.Split(desc, "\n")[1:] {
+		l = strings.TrimSpace(l)
+		if m := mdSubLine.FindStringSubmatch(l); m != nil {
+			out = append(out, SubTaskStep{Marker: m[1], Text: m[2]})
+		}
+	}
+	return out
+}
+
+var mdSubLine = regexp.MustCompile(`^- \[(.)\] (.*)$`)
 
 // deriveKey builds a 2–6 char uppercase alphanumeric key from a project name.
 // DeriveKey exportiert die Key-Ableitung für Übersteuerungs-Logik.

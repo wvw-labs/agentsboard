@@ -550,3 +550,20 @@ test('Live-Update aktualisiert die Karte ohne Vollreload', async ({ cleanPage: p
   expect(await page.evaluate(() => (window as any).__noReload)).toBe(true);
   expect(pid).toBeTruthy();
 });
+
+test('Subtask-Schritte: Klick zyklert den Status', async ({ cleanPage: page }) => {
+  await createProject(page, 'Sub Steps E2E');
+  await page.locator('[data-testid^="lane-add-"]').first().click();
+  await page.getByTestId('task-description').fill('Setup\n- [-] Repo klonen\n- [ ] Bauen');
+  await page.getByTestId('task-save').click();
+  const first = page.locator('[data-testid^="task-sub-"]').first();
+  await expect(first).toHaveText('[-]');
+  // Klick: [-] Backlog -> [ ] Offen
+  await first.click();
+  await expect(page.locator('[data-testid^="task-sub-"]').first()).toHaveText('[ ]');
+  // Nochmal: [ ] -> [+]
+  await page.locator('[data-testid^="task-sub-"]').first().click();
+  await expect(page.locator('[data-testid^="task-sub-"]').first()).toHaveText('[+]');
+  // Zweiter Schritt bleibt unangetastet
+  await expect(page.locator('[data-testid^="task-sub-"]').nth(1)).toHaveText('[ ]');
+});

@@ -135,6 +135,7 @@ a { color: var(--accent); }
   background: var(--surface); border: 1px solid var(--border);
   border-radius: 10px; padding: .6rem .8rem; margin-bottom: 1rem;
 }
+.filter-bar .filter-settings { margin-left: auto; }
 .filter-field { display: flex; flex-direction: column; gap: .15rem; font-size: .78rem; color: var(--muted); }
 .filter-check { display: flex; align-items: center; gap: .3rem; font-size: .85rem; }
 select, input, textarea {
@@ -326,3 +327,9 @@ select, input, .btn.small, .btn.icon-only { min-height: var(--ctl-h); box-sizing
 .dash-head { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
 .dash-head h1 { margin: 0; margin-right: auto; }
 .dash-head select { height: var(--ctl-h); }
+
+/* Subtask-Schritte auf der Karte: Status-Umschalter pro Zeile */
+.card-subs { list-style: none; margin: .3rem 0 .1rem; padding: 0; font-size: .8rem; }
+.card-subs li { display: flex; gap: .35rem; align-items: baseline; margin: .15rem 0; }
+.sub-toggle { border: none; background: none; padding: 0; cursor: pointer; font-family: monospace; font-size: .85rem; color: var(--muted); }
+.sub-toggle:hover { color: var(--text); }
