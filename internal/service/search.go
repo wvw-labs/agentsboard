@@ -65,15 +65,15 @@ func (s *Service) SearchTasks(ctx context.Context, f TaskFilter) ([]Task, error)
 	}
 	if f.DueBefore != nil {
 		conds = append(conds, "t.due_date IS NOT NULL AND t.due_date < ?")
-		args = append(args, fmtTime(*f.DueBefore))
+		args = append(args, FormatDue(*f.DueBefore))
 	}
 	if f.DueAfter != nil {
 		conds = append(conds, "t.due_date IS NOT NULL AND t.due_date > ?")
-		args = append(args, fmtTime(*f.DueAfter))
+		args = append(args, FormatDue(*f.DueAfter))
 	}
 	if f.Overdue {
 		conds = append(conds, "l.is_done = 0 AND t.due_date IS NOT NULL AND t.due_date < ?")
-		args = append(args, fmtTime(time.Now()))
+		args = append(args, todayStr())
 	}
 	if f.DueRange != "" {
 		now := time.Now()
@@ -94,11 +94,11 @@ func (s *Service) SearchTasks(ctx context.Context, f TaskFilter) ([]Task, error)
 			to = from.AddDate(0, 1, 0)
 		case "overdue":
 			conds = append(conds, "l.is_done = 0 AND t.due_date IS NOT NULL AND t.due_date < ?")
-			args = append(args, fmtTime(now))
+			args = append(args, todayStr())
 		}
 		if f.DueRange != "overdue" {
 			conds = append(conds, "t.due_date IS NOT NULL AND t.due_date >= ? AND t.due_date < ?")
-			args = append(args, fmtTime(from), fmtTime(to))
+			args = append(args, FormatDue(from), FormatDue(to))
 		}
 	}
 	if f.Text != "" {
@@ -237,7 +237,7 @@ func dueInRange(t Task, rng string) bool {
 		ms := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, now.Location())
 		return !d.Before(ms) && d.Before(ms.AddDate(0, 1, 0))
 	case "overdue":
-		return !t.LaneIsDone && d.Before(now)
+		return !t.LaneIsDone && FormatDue(d) < todayStr()
 	}
 	return true
 }

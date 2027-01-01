@@ -1,12 +1,12 @@
 package web
 
 import (
-	"io"
 	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"html/template"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -22,11 +22,11 @@ import (
 
 // Server bundles the HTTP handlers.
 type Server struct {
-	svc     *service.Service
-	mux     *http.ServeMux
-	cop     http.CrossOriginProtection
-	log     *slog.Logger
-	mcpH    http.Handler
+	svc  *service.Service
+	mux  *http.ServeMux
+	cop  http.CrossOriginProtection
+	log  *slog.Logger
+	mcpH http.Handler
 
 	mu      sync.Mutex
 	clients map[chan struct{}]struct{} // SSE-Verbindungen für Live-Updates
@@ -205,10 +205,10 @@ func queryFromFilters(f service.TaskFilter) string {
 	}
 	set("due", f.DueRange)
 	if f.DueBefore != nil {
-		set("due_before", f.DueBefore.Local().Format("2006-01-02"))
+		set("due_before", service.FormatDue(*f.DueBefore))
 	}
 	if f.DueAfter != nil {
-		set("due_after", f.DueAfter.Local().Format("2006-01-02"))
+		set("due_after", service.FormatDue(*f.DueAfter))
 	}
 	return v.Encode()
 }
@@ -503,7 +503,7 @@ func dateStr(t *time.Time) string {
 	if t == nil {
 		return ""
 	}
-	return t.Local().Format("2006-01-02")
+	return service.FormatDue(*t)
 }
 
 func (s *Server) updateTask(w http.ResponseWriter, r *http.Request) {
@@ -841,10 +841,10 @@ func (s *Server) updateGlobalSettings(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	g, gerr := service.MutateGlobal(g, section, form("action"), form("name"), form("color"), isDone)
-		if gerr != nil {
-			s.renderFormError(w, r, "global_settings.html", gerr, map[string]any{"Global": g, "Lang": g.Language})
-			return
-		}
+	if gerr != nil {
+		s.renderFormError(w, r, "global_settings.html", gerr, map[string]any{"Global": g, "Lang": g.Language})
+		return
+	}
 	if err := s.svc.SetGlobalSettings(r.Context(), g); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return

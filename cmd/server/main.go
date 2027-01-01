@@ -14,6 +14,8 @@ import (
 	"os/signal"
 	"syscall"
 	"time"
+	// Alpine ohne tzdata-Paket kann TZ sonst nicht auflösen.
+	_ "time/tzdata"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 

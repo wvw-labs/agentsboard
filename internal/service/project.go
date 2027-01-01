@@ -41,7 +41,7 @@ func (s *Service) ListProjects(ctx context.Context, sort, archivedMode string) (
 		LEFT JOIN lanes l ON l.id = t.lane_id
 		%s
 		GROUP BY p.id
-		%s`, where, orderBy), fmtTime(time.Now()))
+		%s`, where, orderBy), todayStr())
 	if err != nil {
 		return nil, err
 	}
@@ -594,7 +594,7 @@ func (s *Service) CreateTask(ctx context.Context, projectRef, description, resul
 		}
 		var dueStr any
 		if dueDate != nil {
-			dueStr = fmtTime(*dueDate)
+			dueStr = FormatDue(*dueDate)
 		}
 		now := fmtTime(time.Now())
 		res, err := tx.ExecContext(ctx, `
@@ -754,7 +754,7 @@ func (s *Service) UpdateTask(ctx context.Context, ref string, u TaskUpdate) (*Ta
 		}
 		var dueStr any
 		if dueDate != nil {
-			dueStr = fmtTime(*dueDate)
+			dueStr = FormatDue(*dueDate)
 		}
 		s.touchActivity(ctx, tx, old.ProjectID)
 		if _, err := tx.ExecContext(ctx, `
@@ -981,4 +981,3 @@ func (s *Service) ReassignOwner(ctx context.Context, from, to, projectRef string
 	}
 	return nil
 }
-

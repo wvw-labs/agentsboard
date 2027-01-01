@@ -168,12 +168,24 @@ func nullableTime(s sql.NullString) (*time.Time, error) {
 	if !s.Valid || s.String == "" {
 		return nil, nil
 	}
+	// Fälligkeiten sind reine Datumswerte (YYYY-MM-DD); RFC3339 bleibt
+	// als Altformat lesbar.
+	if t, err := time.Parse("2006-01-02", s.String); err == nil {
+		return &t, nil
+	}
 	t, err := parseTime(s.String)
 	if err != nil {
 		return nil, err
 	}
 	return &t, nil
 }
+
+// FormatDue gibt eine Fälligkeit als reines Datum (YYYY-MM-DD) aus — ohne
+// Zeitzonenversatz, egal in welcher Location das time.Time steckt.
+func FormatDue(t time.Time) string { return t.Format("2006-01-02") }
+
+// todayStr ist das heutige lokale Datum als YYYY-MM-DD.
+func todayStr() string { return time.Now().Format("2006-01-02") }
 
 // validateOwner: Owner-Namen sind frei, aber markdown-kompatibel:
 // nur a-z, 0-9, _ und -. Kein §, : , @, Leerzeichen — sonst kippt das
@@ -399,7 +411,8 @@ func scanTask(row dbQuery) (*Task, error) {
 	if t.UpdatedAt, err = parseTime(updated.String); err != nil {
 		return nil, err
 	}
-	t.Overdue = !t.LaneIsDone && t.DueDate != nil && t.DueDate.Before(time.Now())
+	// Überfällig erst wenn das Datum vor heute liegt (heute fällig ist ok).
+	t.Overdue = !t.LaneIsDone && t.DueDate != nil && FormatDue(*t.DueDate) < todayStr()
 	return &t, nil
 }
 

@@ -83,7 +83,7 @@ func (s *Service) ExportMarkdown(ctx context.Context, ref string) (string, error
 		for _, t := range ts {
 			dueStr, ownerStr := "", t.Owner
 			if t.DueDate != nil {
-				dueStr = t.DueDate.Format("2006-01-02")
+				dueStr = FormatDue(*t.DueDate)
 			}
 			if ownerStr == "" {
 				ownerStr = "-"
@@ -327,7 +327,6 @@ func derefI(p *int64) int64 {
 	}
 	return *p
 }
-
 
 // MarkdownTitle liefert den H1-Titel einer Markdown-Datei (leer wenn keiner).
 func MarkdownTitle(md string) string {

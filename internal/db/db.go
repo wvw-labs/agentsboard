@@ -171,5 +171,8 @@ func (d *DB) migrate(ctx context.Context) error {
 	_, _ = d.db.ExecContext(ctx, `ALTER TABLE tasks DROP COLUMN agent_report`)
 	// Lane umbenannt: "In Bearbeitung" -> "In Arbeit"
 	_, _ = d.db.ExecContext(ctx, `UPDATE lanes SET name = 'In Arbeit' WHERE name = 'In Bearbeitung'`)
+	// Fälligkeiten einmalig von RFC3339 (UTC) auf reines lokales Datum
+	// umrechnen. Idempotent: nach der Umrechnung enthält kein Wert mehr "T".
+	_, _ = d.db.ExecContext(ctx, `UPDATE tasks SET due_date = strftime('%Y-%m-%d', due_date, 'localtime') WHERE due_date LIKE '____-__-__T%'`)
 	return nil
 }

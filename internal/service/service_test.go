@@ -840,3 +840,60 @@ func TestImportKeyWithDigits(t *testing.T) {
 		t.Fatal("key TOOLONGKEY sollte abgelehnt werden")
 	}
 }
+
+// AB-04: Fälligkeit ist ein reines Datum — kein Tagesversatz durch Zeitzonen.
+func TestDueDatePureDate(t *testing.T) {
+	s, ctx := newSvc(t)
+	p := mustCreate(t, s, ctx, "Due Dates")
+
+	// Web-Pfad: lokale Mitternacht
+	webDue := time.Date(2027, 1, 10, 0, 0, 0, 0, time.Local)
+	tk, err := s.CreateTask(ctx, p.Key, "Web-Due", "", "", 0, 0, 0, &webDue, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := tk.DueDate.Format("2006-01-02"); got != "2027-01-10" {
+		t.Fatalf("web due = %s", got)
+	}
+
+	// MCP-Pfad: time.Parse("2006-01-02") => UTC Mitternacht
+	mcpDue := time.Date(2027, 1, 10, 0, 0, 0, 0, time.UTC)
+	tk2, err := s.CreateTask(ctx, p.Key, "MCP-Due", "", "", 0, 0, 0, &mcpDue, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := tk2.DueDate.Format("2006-01-02"); got != "2027-01-10" {
+		t.Fatalf("mcp due = %s", got)
+	}
+	if !tk.DueDate.Equal(*tk2.DueDate) {
+		t.Fatalf("web und mcp speichern unterschiedlich: %v vs %v", tk.DueDate, tk2.DueDate)
+	}
+
+	// Fünf Export/Import-Roundtrips ändern das Datum nicht
+	md, err := s.ExportMarkdown(ctx, p.Key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 5; i++ {
+		if _, err := s.ImportMarkdown(ctx, p.Key, md); err != nil {
+			t.Fatal(err)
+		}
+		md, err = s.ExportMarkdown(ctx, p.Key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(md, "2027-01-10") {
+			t.Fatalf("roundtrip %d: datum verschwoben:\n%s", i, md)
+		}
+	}
+
+	// Heute fällig ist nicht überfällig
+	today := time.Now()
+	tk3, err := s.CreateTask(ctx, p.Key, "Heute fällig", "", "", 0, 0, 0, &today, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tk3.Overdue {
+		t.Fatal("heute fällig ist überfällig")
+	}
+}
