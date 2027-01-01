@@ -517,3 +517,36 @@ test('Web-Import landet auf dem neuen Board; Fehler zeigen Toast', async ({ clea
   await page.getByTestId('label-add').click();
   await expect(page.getByTestId('toast')).toBeVisible();
 });
+
+test('Live-Update aktualisiert die Karte ohne Vollreload', async ({ cleanPage: page }) => {
+  await createProject(page, 'Live Update');
+  const pid = projectIdFromUrl(page);
+  // Task anlegen
+  await page.locator('[data-testid^="lane-add-"]').first().click();
+  await page.getByTestId('task-description').fill('Ursprünglich');
+  await page.getByTestId('task-save').click();
+  const card = page.locator('.card', { hasText: 'Ursprünglich' });
+  await expect(card).toBeVisible();
+  const taskId = await card.getAttribute('data-task-id');
+  // Marker setzen: überlebt keinen Vollreload
+  await page.evaluate(() => { (window as any).__noReload = true; });
+  const cardById = page.locator('[data-testid="task-' + taskId + '"]');
+
+  // Zweiter Client (direkte API) ändert den Task
+  await page.evaluate(async (id) => {
+    const fd = new FormData();
+    fd.set('description', 'Geändert');
+    fd.set('result', '');
+    fd.set('owner', '');
+    fd.set('label_id', '0');
+    fd.set('module_id', '0');
+    fd.set('priority_id', '0');
+    const res = await fetch('/projects/' + location.pathname.split('/')[2] + '/tasks/' + id, { method: 'POST', body: fd });
+    if (!res.ok) throw new Error('update ' + res.status);
+  }, taskId);
+
+  // Karte aktualisiert sich in place — kein Reload (Marker überlebt)
+  await expect(cardById).toContainText('Geändert');
+  expect(await page.evaluate(() => (window as any).__noReload)).toBe(true);
+  expect(pid).toBeTruthy();
+});

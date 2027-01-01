@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/json"
 	"log/slog"
 	"mime/multipart"
 	"net/http"
@@ -532,5 +533,50 @@ func TestHostHeaderAllowlist(t *testing.T) {
 	}
 	if code := getWithHost("127.0.0.1:8123"); code != 200 {
 		t.Fatalf("127.0.0.1: %d", code)
+	}
+}
+
+// AGENTS-23: board-state liefert den Board-Stand als JSON für
+// gezielte Karten-Updates und respektiert Filter.
+func TestBoardStateEndpoint(t *testing.T) {
+	ts, svc := newTestServer(t)
+	ctx := context.Background()
+	p, _ := svc.CreateProject(ctx, "State Test", "")
+	svc.CreateTask(ctx, p.Key, "Erste", "Resultat", "alice", 0, 0, 0, nil, "Offen")
+	svc.CreateTask(ctx, p.Key, "Zweite", "", "bob", 0, 0, 0, nil, "Backlog")
+
+	res := do(t, ts, "GET", "/projects/1/board-state", nil, nil)
+	if res.StatusCode != 200 {
+		t.Fatalf("board-state: %d", res.StatusCode)
+	}
+	var payload struct {
+		Project int64 `json:"project"`
+		Tasks   []struct {
+			Key     string `json:"key"`
+			LaneID  int64  `json:"lane_id"`
+			Owner   string `json:"owner"`
+			Result  string `json:"result"`
+			Overdue bool   `json:"overdue"`
+		} `json:"tasks"`
+		LaneCounts map[string]int `json:"lane_counts"`
+	}
+	if err := json.Unmarshal([]byte(mustBody(t, res)), &payload); err != nil {
+		t.Fatal(err)
+	}
+	if payload.Project != 1 || len(payload.Tasks) != 2 {
+		t.Fatalf("payload: %+v", payload)
+	}
+	if len(payload.LaneCounts) != 2 {
+		t.Fatalf("lane_counts: %+v", payload.LaneCounts)
+	}
+
+	// Filter werden angewandt
+	res = do(t, ts, "GET", "/projects/1/board-state?owner=alice", nil, nil)
+	var filtered struct {
+		Tasks []struct{ Owner string } `json:"tasks"`
+	}
+	json.Unmarshal([]byte(mustBody(t, res)), &filtered)
+	if len(filtered.Tasks) != 1 || filtered.Tasks[0].Owner != "alice" {
+		t.Fatalf("gefiltert: %+v", filtered.Tasks)
 	}
 }

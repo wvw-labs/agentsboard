@@ -77,6 +77,7 @@ func New(svc *service.Service, log *slog.Logger, mcpHandler http.Handler) *Serve
 	mux.HandleFunc("POST /projects/{id}/delete", s.deleteProject)
 	mux.HandleFunc("POST /projects/{id}/archive", s.archiveProject)
 	mux.HandleFunc("GET /projects/{id}", s.board)
+	mux.HandleFunc("GET /projects/{id}/board-state", s.boardState)
 	mux.HandleFunc("POST /projects/{id}/tasks", s.createTask)
 	mux.HandleFunc("GET /projects/{id}/tasks/new", s.newTask)
 	mux.HandleFunc("GET /projects/{id}/export", s.exportProject)
@@ -441,6 +442,62 @@ func (s *Server) board(w http.ResponseWriter, r *http.Request) {
 		"EditTask":   (*service.Task)(nil),
 	}
 	s.render(w, r, "board.html", data)
+}
+
+// boardState liefert den Board-Inhalt als JSON für gezielte Karten-Updates
+// (Live-Updates ohne Vollreload). Respektiert dieselben Filter wie das Board.
+func (s *Server) boardState(w http.ResponseWriter, r *http.Request) {
+	f := filtersFromQuery(r.URL.Query())
+	b, err := s.svc.GetBoard(r.Context(), r.PathValue("id"))
+	if err != nil {
+		http.Error(w, err.Error(), statusFor(err))
+		return
+	}
+	tasks := service.FilterTasks(b.Tasks, f)
+	laneCounts := map[int64]int{}
+	for _, t := range tasks {
+		laneCounts[t.LaneID]++
+	}
+	type card struct {
+		ID            int64  `json:"id"`
+		Key           string `json:"key"`
+		LaneID        int64  `json:"lane_id"`
+		Position      int    `json:"position"`
+		Description   string `json:"description"`
+		Result        string `json:"result"`
+		Owner         string `json:"owner"`
+		LabelID       *int64 `json:"label_id"`
+		LabelName     string `json:"label_name"`
+		LabelColor    string `json:"label_color"`
+		ModuleID      *int64 `json:"module_id"`
+		ModuleName    string `json:"module_name"`
+		PriorityID    *int64 `json:"priority_id"`
+		PriorityName  string `json:"priority_name"`
+		PriorityColor string `json:"priority_color"`
+		Due           string `json:"due"`
+		Overdue       bool   `json:"overdue"`
+	}
+	out := make([]card, 0, len(tasks))
+	for _, t := range tasks {
+		c := card{
+			ID: t.ID, Key: t.Key, LaneID: t.LaneID, Position: t.Position,
+			Description: t.Description, Result: t.Result, Owner: t.Owner,
+			LabelID: t.LabelID, LabelName: t.LabelName, LabelColor: t.LabelColor,
+			ModuleID: t.ModuleID, ModuleName: t.ModuleName,
+			PriorityID: t.PriorityID, PriorityName: t.PriorityName, PriorityColor: t.PriorityColor,
+			Overdue: t.Overdue,
+		}
+		if t.DueDate != nil {
+			c.Due = service.FormatDue(*t.DueDate)
+		}
+		out = append(out, c)
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]any{
+		"project":     b.Project.ID,
+		"tasks":       out,
+		"lane_counts": laneCounts,
+	})
 }
 
 func (s *Server) createTask(w http.ResponseWriter, r *http.Request) {

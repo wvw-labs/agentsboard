@@ -118,27 +118,25 @@
   }
 
   // --- Live-Refresh: Board sofort per SSE-Event, sonst alle 5s als Fallback.
-  // Auf jeder Ansicht: Board-Bereich swappen, sonst das gesamte <main> neu laden.
+  // Auf der Board-Ansicht: gezielte Updates pro Karte (JSON-Diff über
+  // /board-state) — kein Vollreload, Scrollen und Drag & Drop bleiben
+  // unberührt. Andere Ansichten (Dashboard, Settings): <main> swappen.
   var refreshing = false;
   function refreshBoard() {
     if (refreshing) return;
     if (document.querySelector("dialog[open]")) return; // Modal ist offen → nicht stören
     if (document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
     refreshing = true;
+    if (document.getElementById("board-live")) {
+      refreshBoardCards()
+        .catch(function () { /* nächste Runde */ })
+        .finally(function () { refreshing = false; });
+      return;
+    }
     fetch(location.href, { headers: { "HX-Request": "true" } })
       .then(function (r) { return r.text(); })
       .then(function (html) {
         var doc = new DOMParser().parseFromString(html, "text/html");
-        var freshBoard = doc.getElementById("board-live");
-        var curBoard = document.getElementById("board-live");
-        if (freshBoard && curBoard) {
-          curBoard.innerHTML = freshBoard.innerHTML;
-          initBoard();
-          initLiveFilters();
-          reapplyLaneFocus();
-          return;
-        }
-        // Andere Ansichten (Dashboard, Settings): kompletter Hauptbereich
         var freshMain = doc.querySelector("main");
         var curMain = document.querySelector("main");
         if (freshMain && curMain) {
@@ -149,6 +147,128 @@
       })
       .catch(function () { /* nächste Runde */ })
       .finally(function () { refreshing = false; });
+  }
+
+  function escHtml(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
+  // Signatur aller kartenrelevanten Felder — gleiche Signatur = nichts zu tun.
+  function cardSig(t) {
+    return JSON.stringify([
+      t.key, t.lane_id, t.position, t.description, t.result, t.owner,
+      t.label_id, t.label_name, t.label_color,
+      t.priority_id, t.priority_name, t.priority_color,
+      t.module_id, t.module_name, t.due, t.overdue,
+    ]);
+  }
+
+  // Karte aus dem JSON-Stand neu bauen (gleiche Struktur wie board.html).
+  function renderCardInner(card, t, pid) {
+    var html = '<button class="card-edit" type="button" data-testid="task-edit-' + t.id +
+      '" title="Bearbeiten" onclick="openTaskDialog(' + pid + ', 0, ' + t.id +
+      ')"><span class="btn-icon" aria-hidden="true">✏️</span></button>';
+    html += '<div class="card-top"><span class="card-key">' + escHtml(t.key) + '</span>';
+    if (t.label_id) {
+      html += '<span class="badge" style="background: ' + escHtml(t.label_color) + '">' + escHtml(t.label_name) + '</span>';
+    }
+    if (t.priority_id) {
+      html += '<span class="badge prio" style="border-color: ' + escHtml(t.priority_color) + '">' + escHtml(t.priority_name) + '</span>';
+    }
+    html += '</div>';
+    html += '<p class="card-desc">' + escHtml(t.description) + '</p>';
+    html += '<div class="card-meta">';
+    if (t.owner) {
+      html += '<span class="owner" data-testid="task-owner-' + t.id + '">' + escHtml(t.owner) + '</span>';
+    }
+    if (t.result) {
+      html += '<span class="result-indicator" title="Resultat" data-testid="task-result-' + t.id + '">📄</span>';
+    }
+    if (t.module_id) {
+      html += '<span class="module-tag">' + escHtml(t.module_name) + '</span>';
+    }
+    if (t.due) {
+      html += '<span class="due ' + (t.overdue ? "overdue" : "") + '">' + escHtml(t.due) + '</span>';
+    }
+    html += '</div>';
+    card.innerHTML = html;
+    card.className = "card" + (t.overdue ? " card-overdue" : "");
+    card.setAttribute("data-sig", cardSig(t));
+  }
+
+  // Vollswap der Board-Lanes (nur wenn Tasks dazugekommen sind, deren
+  // server-gerendertes Markup der Client nicht nachbauen kann).
+  function fullBoardSwap() {
+    return fetch(location.href, { headers: { "HX-Request": "true" } })
+      .then(function (r) { return r.text(); })
+      .then(function (html) {
+        var doc = new DOMParser().parseFromString(html, "text/html");
+        var freshBoard = doc.getElementById("board-live");
+        var curBoard = document.getElementById("board-live");
+        if (freshBoard && curBoard) {
+          curBoard.innerHTML = freshBoard.innerHTML;
+          initBoard();
+          initLiveFilters();
+          reapplyLaneFocus();
+        }
+      });
+  }
+
+  function refreshBoardCards() {
+    var pid = currentProjectId();
+    return fetch("/projects/" + pid + "/board-state" + location.search)
+      .then(function (r) {
+        if (!r.ok) throw new Error("board-state " + r.status);
+        return r.json();
+      })
+      .then(function (payload) {
+        var board = document.getElementById("board-live");
+        if (!board) return;
+        var byId = {};
+        payload.tasks.forEach(function (t) { byId[t.id] = t; });
+        // Bestehende Karten: aktualisieren oder entfernen.
+        Array.prototype.slice.call(board.querySelectorAll(".card")).forEach(function (card) {
+          var id = parseInt(card.getAttribute("data-task-id"), 10);
+          var t = byId[id];
+          if (!t) {
+            card.remove();
+            return;
+          }
+          delete byId[id];
+          if (card.getAttribute("data-sig") !== cardSig(t)) {
+            renderCardInner(card, t, payload.project);
+          }
+        });
+        // Neue Tasks: volles Board-Markup nachladen.
+        if (Object.keys(byId).length > 0) return fullBoardSwap();
+        // Lane-Zugehörigkeit und Reihenfolge nur bei Änderung angreifen.
+        board.querySelectorAll(".lane-list").forEach(function (list) {
+          var laneId = list.getAttribute("data-lane-id");
+          var want = payload.tasks
+            .filter(function (t) { return String(t.lane_id) === laneId; })
+            .sort(function (a, b) { return a.position - b.position || a.id - b.id; });
+          var cur = Array.prototype.slice.call(list.querySelectorAll(".card"))
+            .map(function (c) { return c.getAttribute("data-task-id"); });
+          var wantIds = want.map(function (t) { return String(t.id); });
+          var same = cur.length === wantIds.length && cur.every(function (v, i) { return v === wantIds[i]; });
+          if (!same) {
+            want.forEach(function (t) {
+              var card = board.querySelector('.card[data-task-id="' + t.id + '"]');
+              if (card) list.appendChild(card);
+            });
+          }
+        });
+        // Lane-Zähler
+        board.querySelectorAll(".lane").forEach(function (lane) {
+          var span = lane.querySelector(".lane-count");
+          var n = payload.lane_counts[lane.getAttribute("data-lane-id")];
+          if (span && typeof n === "number" && span.textContent !== String(n)) {
+            span.textContent = n;
+          }
+        });
+      });
   }
 
   // --- Live-Updates via SSE (gleicher Port): Event → Board sofort neu laden ---
