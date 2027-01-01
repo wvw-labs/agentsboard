@@ -19,6 +19,13 @@
     });
   }
 
+  // htmx-Fehler sichtbar machen: responseError wird sonst verschluckt.
+  document.body.addEventListener("htmx:responseError", function (evt) {
+    var xhr = (evt.detail && evt.detail.xhr) || {};
+    var txt = (xhr.responseText || "").trim().split("\n")[0].slice(0, 200);
+    showToast("Fehler " + (xhr.status || "?") + (txt ? ": " + txt : ""));
+  });
+
   // --- Toast ---
   window.showToast = function (msg) {
     var t = document.getElementById("toast");

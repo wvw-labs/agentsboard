@@ -498,3 +498,22 @@ test('Umhängen auf Agenten mit Bindestrich (qa-bot)', async ({ cleanPage: page 
   await page.goto(page.url().replace(/\/settings$/, ''));
   await expect(page.locator('.card', { hasText: 'Bot Task' }).locator('.owner')).toHaveText('qa-bot');
 });
+
+test('Web-Import landet auf dem neuen Board; Fehler zeigen Toast', async ({ cleanPage: page }) => {
+  // Markdown-Datei für den Import
+  const md = ['# Import lands', '', 'Beschreibung aus dem Import.', '', '## Backlog', '', '- [-] IMPLA-1 §  § @alice §  §  §  § Importierter Task', ''].join('\n');
+  await page.goto('/');
+  await page.getByTestId('new-project-open').click();
+  await page.getByTestId('project-import-file').setInputFiles({ name: 'import.md', mimeType: 'text/markdown', buffer: Buffer.from(md) });
+  await page.getByTestId('project-create').click();
+  // HX-Redirect: Browser landet auf dem neuen Board
+  await page.waitForURL(/\/projects\/\d+$/);
+  await expect(page.getByTestId('board')).toBeVisible();
+  await expect(page.locator('.card', { hasText: 'Importierter Task' })).toBeVisible();
+
+  // Ungültiger Label-Name: 422 => Toast statt stummem Verwerfen
+  await page.getByTestId('open-settings').click();
+  await page.getByTestId('label-new-name').fill('bad§label');
+  await page.getByTestId('label-add').click();
+  await expect(page.getByTestId('toast')).toBeVisible();
+});

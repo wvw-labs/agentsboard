@@ -305,11 +305,19 @@ func (s *Server) createProject(w http.ResponseWriter, r *http.Request) {
 		// Ohne Übersteuerung: Formular-Werte übersteuern H1/Beschreibung
 		if !overwrite && (name != "" || desc != "") {
 			if _, uerr := s.svc.UpdateProject(r.Context(), p.Key, name, desc, name != "", desc != ""); uerr != nil {
-				http.Error(w, uerr.Error(), statusFor(uerr))
-				return
-			}
+			http.Error(w, uerr.Error(), statusFor(uerr))
+			return
 		}
-		http.Redirect(w, r, "/projects/"+strconv.FormatInt(p.ID, 10), http.StatusSeeOther)
+		}
+		to := "/projects/" + strconv.FormatInt(p.ID, 10)
+		if r.Header.Get("HX-Request") != "" {
+			// htmx folgt 303 intern und bleibt auf der Seite: HX-Redirect
+			// sagt ihm, doch zum neuen Board zu navigieren.
+			w.Header().Set("HX-Redirect", to)
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		http.Redirect(w, r, to, http.StatusSeeOther)
 		return
 	}
 	if name == "" {
