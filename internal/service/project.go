@@ -225,72 +225,86 @@ func (s *Service) CreateProjectKeyed(ctx context.Context, name, key, description
 var projectKeyPattern = regexp.MustCompile(`^[A-Z0-9]{2,6}$`)
 
 func (s *Service) createProject(ctx context.Context, name, keyOverride, description string) (*Project, error) {
+	var created *Project
+	err := s.txNotify(ctx, func(tx db.TxIface) error {
+		var err error
+		created, err = s.createProjectTx(ctx, tx, name, keyOverride, description)
+		return err
+	})
+	return created, err
+}
+
+// createProjectTx legt ein Projekt mit Defaults in einer bereits offenen
+// Transaktion an (für atomare Importe).
+func (s *Service) createProjectTx(ctx context.Context, tx db.TxIface, name, keyOverride, description string) (*Project, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return nil, ErrEmptyName
 	}
 	description = strings.TrimSpace(description)
-	var created *Project
-	err := s.txNotify(ctx, func(tx db.TxIface) error {
-		key := strings.TrimSpace(keyOverride)
-		if key == "" {
-			k, err := uniqueKey(ctx, tx, name)
-			if err != nil {
-				return err
-			}
-			key = k
-		}
-		now := fmtTime(time.Now())
-		res, err := tx.ExecContext(ctx,
-			`INSERT INTO projects (key, name, description, created_at) VALUES (?, ?, ?, ?)`,
-			key, name, description, now)
+	key := strings.TrimSpace(keyOverride)
+	if key == "" {
+		k, err := uniqueKey(ctx, tx, name)
 		if err != nil {
-			return fmt.Errorf("Projekt anlegen: %w", err)
+			return nil, err
 		}
-		id := mustID(res)
-		g, err := getGlobalTx(ctx, tx)
-		if err != nil {
-			return err
+		key = k
+	}
+	now := fmtTime(time.Now())
+	res, err := tx.ExecContext(ctx,
+		`INSERT INTO projects (key, name, description, created_at) VALUES (?, ?, ?, ?)`,
+		key, name, description, now)
+	if err != nil {
+		return nil, fmt.Errorf("Projekt anlegen: %w", err)
+	}
+	id := mustID(res)
+	g, err := getGlobalTx(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	// Lanes sind immer die fixen fünf — auch bei manipulierten Settings.
+	projectLanes := canonicalProjectLanes()
+	for i, l := range projectLanes {
+		if _, err := tx.ExecContext(ctx,
+			`INSERT INTO lanes (project_id, name, position, is_done) VALUES (?, ?, ?, ?)`,
+			id, l.Name, i, boolInt(l.IsDone)); err != nil {
+			return nil, err
 		}
-		// Lanes sind immer die fixen fünf — auch bei manipulierten Settings.
-		projectLanes := canonicalProjectLanes()
-		for i, l := range projectLanes {
-			if _, err := tx.ExecContext(ctx,
-				`INSERT INTO lanes (project_id, name, position, is_done) VALUES (?, ?, ?, ?)`,
-				id, l.Name, i, boolInt(l.IsDone)); err != nil {
-				return err
-			}
+	}
+	for _, l := range g.Labels {
+		if _, err := tx.ExecContext(ctx,
+			`INSERT INTO labels (project_id, name, color) VALUES (?, ?, ?)`,
+			id, l.Name, l.Color); err != nil {
+			return nil, err
 		}
-		for _, l := range g.Labels {
-			if _, err := tx.ExecContext(ctx,
-				`INSERT INTO labels (project_id, name, color) VALUES (?, ?, ?)`,
-				id, l.Name, l.Color); err != nil {
-				return err
-			}
+	}
+	for _, m := range g.Modules {
+		if _, err := tx.ExecContext(ctx,
+			`INSERT INTO modules (project_id, name) VALUES (?, ?)`, id, m); err != nil {
+			return nil, err
 		}
-		for _, m := range g.Modules {
-			if _, err := tx.ExecContext(ctx,
-				`INSERT INTO modules (project_id, name) VALUES (?, ?)`, id, m); err != nil {
-				return err
-			}
+	}
+	for i, pr := range g.Priorities {
+		if _, err := tx.ExecContext(ctx,
+			`INSERT INTO priorities (project_id, name, color, rank) VALUES (?, ?, ?, ?)`,
+			id, pr.Name, pr.Color, i); err != nil {
+			return nil, err
 		}
-		for i, pr := range g.Priorities {
-			if _, err := tx.ExecContext(ctx,
-				`INSERT INTO priorities (project_id, name, color, rank) VALUES (?, ?, ?, ?)`,
-				id, pr.Name, pr.Color, i); err != nil {
-				return err
-			}
+	}
+	for _, o := range g.Owners {
+		if _, err := tx.ExecContext(ctx,
+			`INSERT INTO project_owners (project_id, owner) VALUES (?, ?)`, id, o); err != nil {
+			return nil, err
 		}
-		for _, o := range g.Owners {
-			if _, err := tx.ExecContext(ctx,
-				`INSERT INTO project_owners (project_id, owner) VALUES (?, ?)`, id, o); err != nil {
-				return err
-			}
-		}
-		created, err = loadProject(ctx, tx, id)
-		return err
-	})
-	return created, err
+	}
+	return loadProject(ctx, tx, id)
+}
+
+// validProjectKey: 2–6 Zeichen A–Z/0–9, mindestens ein Buchstabe (reine
+// Ziffern wären mit Task-IDs zu verwechseln).
+func validProjectKey(k string) bool {
+	k = strings.TrimSpace(k)
+	return projectKeyPattern.MatchString(k) && strings.Trim(k, "0123456789") != ""
 }
 
 func boolInt(b bool) int {
@@ -309,26 +323,32 @@ func (s *Service) UpdateProject(ctx context.Context, ref, name, description stri
 		if err != nil {
 			return err
 		}
-		if setName {
-			name = strings.TrimSpace(name)
-			if name == "" {
-				return ErrEmptyName
-			}
-			if _, err := tx.ExecContext(ctx, `UPDATE projects SET name = ? WHERE id = ?`, name, p.ID); err != nil {
-				return err
-			}
-		}
-		if setDescription {
-			description = strings.TrimSpace(description)
-			if _, err := tx.ExecContext(ctx, `UPDATE projects SET description = ? WHERE id = ?`, description, p.ID); err != nil {
-				return err
-			}
-		}
-		s.touchActivity(ctx, tx, p.ID)
-		out, err = loadProject(ctx, tx, p.ID)
-		return err
+		var uerr error
+		out, uerr = s.updateProjectTx(ctx, tx, p.ID, name, description, setName, setDescription)
+		return uerr
 	})
 	return out, err
+}
+
+// updateProjectTx ist das Projekt-Update in einer bereits offenen Transaktion.
+func (s *Service) updateProjectTx(ctx context.Context, tx db.TxIface, id int64, name, description string, setName, setDescription bool) (*Project, error) {
+	if setName {
+		name = strings.TrimSpace(name)
+		if name == "" {
+			return nil, ErrEmptyName
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE projects SET name = ? WHERE id = ?`, name, id); err != nil {
+			return nil, err
+		}
+	}
+	if setDescription {
+		description = strings.TrimSpace(description)
+		if _, err := tx.ExecContext(ctx, `UPDATE projects SET description = ? WHERE id = ?`, description, id); err != nil {
+			return nil, err
+		}
+	}
+	s.touchActivity(ctx, tx, id)
+	return loadProject(ctx, tx, id)
 }
 
 // DeleteProject removes a project and everything belonging to it (cascade).
@@ -560,6 +580,27 @@ func insertAt(ctx context.Context, tx db.TxIface, laneID, taskID int64, pos int)
 
 // CreateTask creates a task in the given (or first) lane.
 func (s *Service) CreateTask(ctx context.Context, projectRef, description, result, owner string, labelID, moduleID, priorityID int64, dueDate *time.Time, laneRef string) (*Task, error) {
+	if _, err := validateDescription(description); err != nil {
+		return nil, err
+	}
+	if err := ValidateOwner(owner); err != nil {
+		return nil, err
+	}
+	var t *Task
+	err := s.txNotify(ctx, func(tx db.TxIface) error {
+		var err error
+		t, err = s.createTaskTx(ctx, tx, projectRef, description, result, owner, labelID, moduleID, priorityID, dueDate, laneRef)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return t, nil
+}
+
+// createTaskTx ist der Task-Insert in einer bereits offenen Transaktion
+// (für atomare Importe).
+func (s *Service) createTaskTx(ctx context.Context, tx db.TxIface, projectRef, description, result, owner string, labelID, moduleID, priorityID int64, dueDate *time.Time, laneRef string) (*Task, error) {
 	desc, err := validateDescription(description)
 	if err != nil {
 		return nil, err
@@ -567,52 +608,44 @@ func (s *Service) CreateTask(ctx context.Context, projectRef, description, resul
 	if err := ValidateOwner(owner); err != nil {
 		return nil, err
 	}
-	var t *Task
-	err = s.txNotify(ctx, func(tx db.TxIface) error {
-		p, err := findProject(ctx, tx, projectRef)
-		if err != nil {
-			return err
-		}
-		lane, err := resolveLaneRef(ctx, tx, p.ID, laneRef)
-		if err != nil {
-			return err
-		}
-		if err := checkBelongs(ctx, tx, "labels", labelID, p.ID); err != nil {
-			return err
-		}
-		if err := checkBelongs(ctx, tx, "modules", moduleID, p.ID); err != nil {
-			return err
-		}
-		if err := checkBelongs(ctx, tx, "priorities", priorityID, p.ID); err != nil {
-			return err
-		}
-		var dueStr any
-		if dueDate != nil {
-			dueStr = FormatDue(*dueDate)
-		}
-		now := fmtTime(time.Now())
-		res, err := tx.ExecContext(ctx, `
-			INSERT INTO tasks (project_id, number, lane_id, position, description, result, owner, label_id, module_id, priority_id, due_date, created_at, updated_at)
-			VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			p.ID, p.NextTaskNumber, lane.ID, desc, strings.TrimSpace(result), owner, nilIfZero(labelID), nilIfZero(moduleID), nilIfZero(priorityID), dueStr, now, now)
-		if err != nil {
-			return fmt.Errorf("Task anlegen: %w", err)
-		}
-		taskID := mustID(res)
-		if _, err := tx.ExecContext(ctx, `UPDATE projects SET next_task_number = next_task_number + 1 WHERE id = ?`, p.ID); err != nil {
-			return err
-		}
-		if err := renumberLane(ctx, tx, lane.ID); err != nil {
-			return err
-		}
-		s.touchActivity(ctx, tx, p.ID)
-		t, err = resolveTaskRef(ctx, tx, fmt.Sprintf("%d", taskID))
-		return err
-	})
+	p, err := findProject(ctx, tx, projectRef)
 	if err != nil {
 		return nil, err
 	}
-	return t, nil
+	lane, err := resolveLaneRef(ctx, tx, p.ID, laneRef)
+	if err != nil {
+		return nil, err
+	}
+	if err := checkBelongs(ctx, tx, "labels", labelID, p.ID); err != nil {
+		return nil, err
+	}
+	if err := checkBelongs(ctx, tx, "modules", moduleID, p.ID); err != nil {
+		return nil, err
+	}
+	if err := checkBelongs(ctx, tx, "priorities", priorityID, p.ID); err != nil {
+		return nil, err
+	}
+	var dueStr any
+	if dueDate != nil {
+		dueStr = FormatDue(*dueDate)
+	}
+	now := fmtTime(time.Now())
+	res, err := tx.ExecContext(ctx, `
+		INSERT INTO tasks (project_id, number, lane_id, position, description, result, owner, label_id, module_id, priority_id, due_date, created_at, updated_at)
+		VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		p.ID, p.NextTaskNumber, lane.ID, desc, strings.TrimSpace(result), owner, nilIfZero(labelID), nilIfZero(moduleID), nilIfZero(priorityID), dueStr, now, now)
+	if err != nil {
+		return nil, fmt.Errorf("Task anlegen: %w", err)
+	}
+	taskID := mustID(res)
+	if _, err := tx.ExecContext(ctx, `UPDATE projects SET next_task_number = next_task_number + 1 WHERE id = ?`, p.ID); err != nil {
+		return nil, err
+	}
+	if err := renumberLane(ctx, tx, lane.ID); err != nil {
+		return nil, err
+	}
+	s.touchActivity(ctx, tx, p.ID)
+	return resolveTaskRef(ctx, tx, fmt.Sprintf("%d", taskID))
 }
 
 func nilIfZero(id int64) any {
@@ -681,89 +714,96 @@ func (s *Service) UpdateTask(ctx context.Context, ref string, u TaskUpdate) (*Ta
 	}
 	var t *Task
 	err := s.txNotify(ctx, func(tx db.TxIface) error {
-		old, err := resolveTaskRef(ctx, tx, ref)
-		if err != nil {
-			return err
-		}
-		desc := old.Description
-		result := old.Result
-		owner := old.Owner
-		labelID, moduleID, priorityID := int64(0), int64(0), int64(0)
-		if old.LabelID != nil {
-			labelID = *old.LabelID
-		}
-		if old.ModuleID != nil {
-			moduleID = *old.ModuleID
-		}
-		if old.PriorityID != nil {
-			priorityID = *old.PriorityID
-		}
-		var dueDate *time.Time
-		if old.DueDate != nil {
-			dueDate = old.DueDate
-		}
-		laneID := old.LaneID
-
-		if u.Description != nil {
-			if desc, err = validateDescription(*u.Description); err != nil {
-				return err
-			}
-		}
-		if u.Result != nil {
-			result = strings.TrimSpace(*u.Result)
-		}
-		if u.Owner != nil {
-			owner = strings.TrimSpace(*u.Owner)
-		}
-		if u.LabelID != nil {
-			labelID = *u.LabelID
-		}
-		if u.ModuleID != nil {
-			moduleID = *u.ModuleID
-		}
-		if u.PriorityID != nil {
-			priorityID = *u.PriorityID
-		}
-		if u.DueDate != nil {
-			d := *u.DueDate
-			dueDate = &d
-		}
-		if u.ClearDueDate {
-			dueDate = nil
-		}
-		if u.LaneID != nil {
-			laneID = *u.LaneID
-		}
-		if err := checkBelongs(ctx, tx, "labels", labelID, old.ProjectID); err != nil {
-			return err
-		}
-		if err := checkBelongs(ctx, tx, "modules", moduleID, old.ProjectID); err != nil {
-			return err
-		}
-		if err := checkBelongs(ctx, tx, "priorities", priorityID, old.ProjectID); err != nil {
-			return err
-		}
-		if _, err := laneOfProject(ctx, tx, laneID, old.ProjectID); err != nil {
-			return err
-		}
-		var dueStr any
-		if dueDate != nil {
-			dueStr = FormatDue(*dueDate)
-		}
-		s.touchActivity(ctx, tx, old.ProjectID)
-		if _, err := tx.ExecContext(ctx, `
-			UPDATE tasks SET description = ?, result = ?, owner = ?, label_id = ?, module_id = ?, priority_id = ?, due_date = ?, lane_id = ?, updated_at = ?
-			WHERE id = ?`,
-			desc, result, owner, nilIfZero(labelID), nilIfZero(moduleID), nilIfZero(priorityID), dueStr, laneID, fmtTime(time.Now()), old.ID); err != nil {
-			return err
-		}
-		t, err = resolveTaskRef(ctx, tx, fmt.Sprintf("%d", old.ID))
+		var err error
+		t, err = s.updateTaskTx(ctx, tx, ref, u)
 		return err
 	})
 	if err != nil {
 		return nil, err
 	}
 	return t, nil
+}
+
+// updateTaskTx ist das Task-Update in einer bereits offenen Transaktion
+// (für atomare Importe).
+func (s *Service) updateTaskTx(ctx context.Context, tx db.TxIface, ref string, u TaskUpdate) (*Task, error) {
+	old, err := resolveTaskRef(ctx, tx, ref)
+	if err != nil {
+		return nil, err
+	}
+	desc := old.Description
+	result := old.Result
+	owner := old.Owner
+	labelID, moduleID, priorityID := int64(0), int64(0), int64(0)
+	if old.LabelID != nil {
+		labelID = *old.LabelID
+	}
+	if old.ModuleID != nil {
+		moduleID = *old.ModuleID
+	}
+	if old.PriorityID != nil {
+		priorityID = *old.PriorityID
+	}
+	var dueDate *time.Time
+	if old.DueDate != nil {
+		dueDate = old.DueDate
+	}
+	laneID := old.LaneID
+
+	if u.Description != nil {
+		if desc, err = validateDescription(*u.Description); err != nil {
+			return nil, err
+		}
+	}
+	if u.Result != nil {
+		result = strings.TrimSpace(*u.Result)
+	}
+	if u.Owner != nil {
+		owner = strings.TrimSpace(*u.Owner)
+	}
+	if u.LabelID != nil {
+		labelID = *u.LabelID
+	}
+	if u.ModuleID != nil {
+		moduleID = *u.ModuleID
+	}
+	if u.PriorityID != nil {
+		priorityID = *u.PriorityID
+	}
+	if u.DueDate != nil {
+		d := *u.DueDate
+		dueDate = &d
+	}
+	if u.ClearDueDate {
+		dueDate = nil
+	}
+	if u.LaneID != nil {
+		laneID = *u.LaneID
+	}
+	if err := checkBelongs(ctx, tx, "labels", labelID, old.ProjectID); err != nil {
+		return nil, err
+	}
+	if err := checkBelongs(ctx, tx, "modules", moduleID, old.ProjectID); err != nil {
+		return nil, err
+	}
+	if err := checkBelongs(ctx, tx, "priorities", priorityID, old.ProjectID); err != nil {
+		return nil, err
+	}
+	if _, err := laneOfProject(ctx, tx, laneID, old.ProjectID); err != nil {
+		return nil, err
+	}
+	var dueStr any
+	if dueDate != nil {
+		dueStr = FormatDue(*dueDate)
+	}
+	s.touchActivity(ctx, tx, old.ProjectID)
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE tasks SET description = ?, result = ?, owner = ?, label_id = ?, module_id = ?, priority_id = ?, due_date = ?, lane_id = ?, updated_at = ?
+		WHERE id = ?`,
+		desc, result, owner, nilIfZero(labelID), nilIfZero(moduleID), nilIfZero(priorityID), dueStr, laneID, fmtTime(time.Now()), old.ID); err != nil {
+		return nil, err
+	}
+	return resolveTaskRef(ctx, tx, fmt.Sprintf("%d", old.ID))
 }
 
 // DeleteTask deletes a task and closes the position gap.

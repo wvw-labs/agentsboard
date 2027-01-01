@@ -1061,3 +1061,72 @@ func TestNewProjectsAlwaysCanonicalLanes(t *testing.T) {
 		t.Fatal("lanes-add sollte fehlschlagen")
 	}
 }
+
+// AB-10: Import ist atomar; leere Slots leeren die Felder.
+func TestImportAtomicAndClearsFields(t *testing.T) {
+	s, ctx := newSvc(t)
+	p := mustCreate(t, s, ctx, "Atomic Import")
+	due := time.Date(2027, 5, 5, 0, 0, 0, 0, time.UTC)
+	if _, err := s.CreateTask(ctx, p.Key, "Erste", "", "alice", 0, 0, 0, &due, "Offen"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CreateTask(ctx, p.Key, "Zweite", "", "bob", 0, 0, 0, nil, "Backlog"); err != nil {
+		t.Fatal(err)
+	}
+
+	// Zeile 3 hat 300 Zeichen => Fehler => gesamte Import läuft rückgängig
+	md := "# Atomic Import\n\nBeschreibung\n\n## Offen\n\n" +
+		"- [ ] ATOMIC-1 § 2027-06-06 § @alice §  §  §  § Erste geändert\n" +
+		"- [ ] ATOMIC-2 §  § @bob §  §  §  § Zweite geändert\n" +
+		"- [ ] ATOMIC-3 §  § @carol §  §  §  § " + strings.Repeat("x", 300) + "\n"
+	if _, err := s.ImportMarkdown(ctx, p.Key, md); err == nil {
+		t.Fatal("Import sollte wegen Zeile 3 scheitern")
+	}
+	b, _ := s.GetBoard(ctx, p.Key)
+	if len(b.Tasks) != 2 {
+		t.Fatalf("tasks nach fehlgeschlagenem Import: %+v", b.Tasks)
+	}
+	for _, tk := range b.Tasks {
+		switch tk.Description {
+		case "Erste":
+			if tk.DueDate == nil || tk.DueDate.Format("2006-01-02") != "2027-05-05" || tk.LaneName != "Offen" {
+				t.Fatalf("erster Task verändert: %+v", tk)
+			}
+		case "Zweite":
+			if tk.Owner != "bob" || tk.LaneName != "Backlog" {
+				t.Fatalf("zweiter Task verändert: %+v", tk)
+			}
+		default:
+			t.Fatalf("unerwarteter Task: %+v", tk)
+		}
+	}
+
+	// Entferntes Datum/Label wird nach erfolgreichem Import geleert
+	md2 := "# Atomic Import\n\nBeschreibung\n\n## Offen\n\n" +
+		"- [ ] ATOMIC-1 §  § @alice §  §  §  § Erste\n"
+	res, err := s.ImportMarkdown(ctx, p.Key, md2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Updated != 1 {
+		t.Fatalf("res: %+v", res)
+	}
+	b, _ = s.GetBoard(ctx, p.Key)
+	for _, tk := range b.Tasks {
+		if tk.Description == "Erste" {
+			if tk.DueDate != nil {
+				t.Fatalf("due nicht geleert: %+v", tk)
+			}
+		}
+	}
+
+	// Unbekannter Key wird ausgewiesen
+	md3 := "# Atomic Import\n\n## Offen\n\n- [ ] FREMD-9 §  § @alice §  §  §  § Neu\n"
+	res, err = s.ImportMarkdown(ctx, p.Key, md3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Unknown) != 1 || res.Unknown[0] != "FREMD-9" {
+		t.Fatalf("unknown: %+v", res)
+	}
+}
