@@ -87,16 +87,17 @@ go run ./cmd/server
 Die App legt bei leerer Datenbank automatisch das komplette Schema an
 (reine CREATE-Statements, idempotent). Ohne Flags:
 
-- Web-UI auf `http://127.0.0.1:8080`
-- MCP unter `http://127.0.0.1:8080/mcp` (Streamable HTTP)
-- SSE-Live-Updates unter `http://127.0.0.1:8080/events`
+- Web-UI auf `http://localhost:8080`
+- MCP unter `http://localhost:8080/mcp` (Streamable HTTP)
+- SSE-Live-Updates unter `http://localhost:8080/events`
 - SQLite unter `./data/agentsboard.db`
 
 ## Flags
 
 | Flag | Default | Beschreibung |
 |---|---|---|
-| `--addr` | `127.0.0.1:8080` | Listen-Adresse des Webservers |
+| `--addr` | `0.0.0.0:8080` | Listen-Adresse des Webservers |
+| `--allowed-hosts` | (leer) | Zusätzliche erlaubte Host-Header (Kommaliste); immer erlaubt: localhost, IP-Literale, host.docker.internal |
 | `--db` | `$AGENTSBOARD_DB` oder `./data/agentsboard.db` | SQLite-Datei |
 | `--mcp` | aus | MCP-Server auf stdio betreiben (nur Protokoll auf stdout, Logs auf stderr) |
 
@@ -105,16 +106,19 @@ Webserver und stdio-MCP können gleichzeitig auf derselben DB-Datei arbeiten
 
 ## Sicherheit / Netzwerk
 
-Es gibt **keine Authentifizierung**. Standardmässig wird nur an `127.0.0.1`
-gebunden. Wer das Board im Netz freigeben will, setzt `--addr 0.0.0.0:8080`
-hinter einen Reverse-Proxy mit Auth. Cross-Origin-Schreibzugriffe werden
-über `http.CrossOriginProtection` bzw. Origin-Prüfung für `/mcp` abgewiesen.
+Es gibt **keine Authentifizierung**. Standardmässig wird an alle Interfaces
+gebunden (`0.0.0.0:8080`) — das Board ist ein LAN-Tool. Gegen DNS-Rebinding
+schützt die Host-Allowlist: erlaubt sind `localhost`, IP-Literale (LAN/Docker)
+und `host.docker.internal`; eigene Domain per `--allowed-hosts` freischalten.
+Wer ans öffentliche Netz will, stellt einen Reverse-Proxy mit Auth davor.
+Cross-Origin-Schreibzugriffe werden über `http.CrossOriginProtection` bzw.
+Origin-Prüfung für `/mcp` abgewiesen.
 
 ## Docker
 
 ```bash
 docker build -t agentsboard .
-docker run -p 127.0.0.1:8080:8080 -v agentsboard-data:/data agentsboard
+docker run -p 8080:8080 -v agentsboard-data:/data agentsboard
 # oder:
 docker compose up -d
 ```
@@ -123,7 +127,8 @@ Das Image ist zweistufig (Go-Build → Alpine-Runtime, non-root, Healthcheck).
 Beim ersten Start füllt `AGENTSBOARD_SEED=1` (per ENV im Image gesetzt) Demo-Daten,
 sofern die DB leer ist; abschaltbar mit `AGENTSBOARD_SEED=0` bzw. `--seed` weglassen.
 Die SQLite-Datei liegt im Volume `/data` (`AGENTSBOARD_DB=/data/agentsboard.db`).
-Port-Binding bewusst auf `127.0.0.1` — die App hat keine Authentifizierung.
+Port-Mapping auf `0.0.0.0:8080` — die App hat keine Authentifizierung, sie ist
+für das LAN gedacht. Im Container lauscht sie auf `0.0.0.0:8080`.
 
 ## Export / Import als Markdown
 
