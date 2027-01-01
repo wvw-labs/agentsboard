@@ -229,10 +229,10 @@ Wenn der Webserver läuft:
 
 ### Rollen per URL-Parameter
 
-- `/mcp` — Orchestrator: alle 19 Tools (Projekte, Metadaten, Global-Settings,
-  Archivieren, Löschen).
-- `/mcp?agent=mira` — Agent: Queue, Tasks anlegen/ändern/bewegen, Board
-  lesen + Session-Bindung: Aufrufe mit fremdem `agent`-Namen (auch
+- `/mcp` — Orchestrator: alle 21 Tools (Projekte, Metadaten, Global-Settings,
+  Archivieren, Löschen, Markdown-Import).
+- `/mcp?agent=mira` — Agent: 12 Tools (Queue, Tasks anlegen/ändern/bewegen,
+  Board lesen) + Session-Bindung: Aufrufe mit fremdem `agent`-Namen (auch
   `set_agent`) scheitern; geschrieben wird nur auf eigene Tasks (Board
   und Suche bleiben lesbar). Die Bindung ist keine Authentifizierung —
   der Client wählt den URL-Parameter selbst.
@@ -242,16 +242,20 @@ Die zugehörigen Rollen-Prompts liegen als Skills vor
 
 ## Tools
 
-**Superadmin:** `list_projects`, `create_project`, `update_project`,
+**Superadmin (21):** `list_projects`, `create_project`, `update_project`,
 `delete_project`, `archive_project`, `get_project_board`,
-`configure_project_metadata` (add/update/delete/reorder für Lanes, Labels,
-Module, Prioritäten), `create_task`, `get_task`, `update_task` (weggelassene
-Felder bleiben unverändert, `""` leert sie; inkl. `result`), `move_task`,
-`delete_task`, `search_tasks`, `get_global_settings`,
-`update_global_settings` (Sektionen owners/lanes/labels/modules/priorities/
-sprache via `language`).
+`export_project_markdown`, `import_project_markdown`,
+`configure_project_metadata` (add/update/delete/reorder für Labels,
+Module, Prioritäten; Lanes sind fix), `create_task`, `get_task`, `update_task`
+(weggelassene Felder bleiben unverändert, `""` leert sie; inkl. `result`),
+`move_task`, `delete_task`, `search_tasks`, `get_global_settings`,
+`update_global_settings` (Sektionen owners/labels/modules/priorities/
+sprache via `language`), `set_agent`, `get_tasks`, `agent_get_tasks`,
+`agent_get_task`.
 
-**Agent:** `set_agent`, `get_tasks`, `agent_get_task`.
+**Agent (12):** `list_projects`, `get_project_board`, `export_project_markdown`,
+`create_task`, `get_task`, `update_task`, `move_task`, `search_tasks`,
+`set_agent`, `get_tasks`, `agent_get_tasks`, `agent_get_task`.
 
 Tasks sind immer über ID **oder** `KEY-n` (z.B. `KAN-3`) ansprechbar.
 Fixe Lanes (Backlog + Offen/In Arbeit/Review/Abgeschlossen) können nicht

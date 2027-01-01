@@ -506,3 +506,70 @@ func TestCreateTaskForeignAgentRejected(t *testing.T) {
 		t.Fatalf("eigener Owner abgelehnt: %v %s", err, textOf(res))
 	}
 }
+
+// AB-21: Die Tool-Listen stimmen mit der Doku überein.
+func TestToolLists(t *testing.T) {
+	ctx := context.Background()
+	d, err := db.Open(ctx, t.TempDir()+"/tools.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { d.Close() })
+	svc := service.New(d)
+
+	orchSrv := NewServer(svc, "")
+	orchClient := sdk.NewClient(&sdk.Implementation{Name: "orch"}, nil)
+	ct, st := sdk.NewInMemoryTransports()
+	go func() { _ = orchSrv.Run(ctx, st) }()
+	orchCS, err := orchClient.Connect(ctx, ct, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { orchCS.Close() })
+	orchTools, err := orchCS.ListTools(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	orchNames := map[string]bool{}
+	for _, tool := range orchTools.Tools {
+		orchNames[tool.Name] = true
+	}
+	wantOrch := []string{"list_projects", "create_project", "update_project", "delete_project",
+		"get_project_board", "export_project_markdown", "import_project_markdown",
+		"configure_project_metadata", "create_task", "get_task", "update_task", "move_task",
+		"delete_task", "archive_project", "agent_get_tasks", "agent_get_task", "set_agent",
+		"get_tasks", "get_global_settings", "update_global_settings", "search_tasks"}
+	if len(wantOrch) != len(orchTools.Tools) {
+		t.Fatalf("orchestrator: %d Tools, erwartet %d", len(orchTools.Tools), len(wantOrch))
+	}
+	for _, name := range wantOrch {
+		if !orchNames[name] {
+			t.Fatalf("orchestrator tool %q fehlt", name)
+		}
+	}
+
+	agentSrv := NewServer(svc, "mira")
+	agentClient := sdk.NewClient(&sdk.Implementation{Name: "agent"}, nil)
+	ct2, st2 := sdk.NewInMemoryTransports()
+	go func() { _ = agentSrv.Run(ctx, st2) }()
+	agentCS, err := agentClient.Connect(ctx, ct2, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { agentCS.Close() })
+	agentTools, err := agentCS.ListTools(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(agentTools.Tools) != 12 {
+		t.Fatalf("agent: %d Tools, erwartet 12", len(agentTools.Tools))
+	}
+	for _, tool := range agentTools.Tools {
+		switch tool.Name {
+		case "create_project", "update_project", "delete_project", "import_project_markdown",
+			"configure_project_metadata", "get_global_settings", "update_global_settings",
+			"delete_task", "archive_project":
+			t.Fatalf("agent toolset enthält Orchestrator-Tool %q", tool.Name)
+		}
+	}
+}
