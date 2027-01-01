@@ -641,10 +641,11 @@ func (s *Service) createTaskTx(ctx context.Context, tx db.TxIface, projectRef, d
 		dueStr = FormatDue(*dueDate)
 	}
 	now := fmtTime(time.Now())
+	// Neuer Task hängt ans Ende der Lane (Anlage-Reihenfolge).
 	res, err := tx.ExecContext(ctx, `
 		INSERT INTO tasks (project_id, number, lane_id, position, description, result, owner, label_id, module_id, priority_id, due_date, created_at, updated_at)
-		VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		p.ID, p.NextTaskNumber, lane.ID, desc, strings.TrimSpace(result), owner, nilIfZero(labelID), nilIfZero(moduleID), nilIfZero(priorityID), dueStr, now, now)
+		VALUES (?, ?, ?, (SELECT COALESCE(MAX(position) + 1, 0) FROM tasks WHERE lane_id = ?), ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		p.ID, p.NextTaskNumber, lane.ID, lane.ID, desc, strings.TrimSpace(result), owner, nilIfZero(labelID), nilIfZero(moduleID), nilIfZero(priorityID), dueStr, now, now)
 	if err != nil {
 		return nil, fmt.Errorf("Task anlegen: %w", err)
 	}
@@ -788,6 +789,7 @@ func (s *Service) updateTaskTx(ctx context.Context, tx db.TxIface, ref string, u
 	if u.ClearDueDate {
 		dueDate = nil
 	}
+	laneChanged := u.LaneID != nil && *u.LaneID != old.LaneID
 	if u.LaneID != nil {
 		laneID = *u.LaneID
 	}
@@ -808,7 +810,16 @@ func (s *Service) updateTaskTx(ctx context.Context, tx db.TxIface, ref string, u
 		dueStr = FormatDue(*dueDate)
 	}
 	s.touchActivity(ctx, tx, old.ProjectID)
-	if _, err := tx.ExecContext(ctx, `
+	if laneChanged {
+		// Beim Lane-Wechsel hängt der Task ans Ende der Ziel-Lane.
+		if _, err := tx.ExecContext(ctx, `
+			UPDATE tasks SET description = ?, result = ?, owner = ?, label_id = ?, module_id = ?, priority_id = ?, due_date = ?, lane_id = ?,
+				position = (SELECT COALESCE(MAX(position) + 1, 0) FROM tasks WHERE lane_id = ? AND id != ?), updated_at = ?
+			WHERE id = ?`,
+			desc, result, owner, nilIfZero(labelID), nilIfZero(moduleID), nilIfZero(priorityID), dueStr, laneID, laneID, old.ID, fmtTime(time.Now()), old.ID); err != nil {
+			return nil, err
+		}
+	} else if _, err := tx.ExecContext(ctx, `
 		UPDATE tasks SET description = ?, result = ?, owner = ?, label_id = ?, module_id = ?, priority_id = ?, due_date = ?, lane_id = ?, updated_at = ?
 		WHERE id = ?`,
 		desc, result, owner, nilIfZero(labelID), nilIfZero(moduleID), nilIfZero(priorityID), dueStr, laneID, fmtTime(time.Now()), old.ID); err != nil {

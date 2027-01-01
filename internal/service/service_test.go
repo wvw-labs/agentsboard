@@ -1220,3 +1220,55 @@ func TestListProjectsArchived(t *testing.T) {
 		t.Fatalf("GetProject: archived = false")
 	}
 }
+
+// AB-15: Neue Tasks hängen ans Ende der Lane (Anlage-Reihenfolge).
+func TestNewTaskAppendedAtEnd(t *testing.T) {
+	s, ctx := newSvc(t)
+	p := mustCreate(t, s, ctx, "Position Check")
+	var keys []string
+	for _, d := range []string{"eins", "zwei", "drei"} {
+		tk, err := s.CreateTask(ctx, p.Key, d, "", "", 0, 0, 0, nil, "Offen")
+		if err != nil {
+			t.Fatal(err)
+		}
+		keys = append(keys, tk.Key)
+	}
+	b, _ := s.GetBoard(ctx, p.Key)
+	var offen []Task
+	for _, tk := range b.Tasks {
+		if tk.LaneName == "Offen" {
+			offen = append(offen, tk)
+		}
+	}
+	if len(offen) != 3 {
+		t.Fatalf("tasks: %+v", offen)
+	}
+	for i, tk := range offen {
+		if tk.Position != i {
+			t.Fatalf("position %d = %d (erwartet %d)", i, tk.Position, i)
+		}
+	}
+	// Lane-Wechsel per UpdateTask: Task hängt ans Ende der Ziel-Lane
+	laneID := int64(0)
+	for _, l := range b.Lanes {
+		if l.Name == "Backlog" {
+			laneID = l.ID
+		}
+	}
+	if _, err := s.CreateTask(ctx, p.Key, "backlog-alt", "", "", 0, 0, 0, nil, "Backlog"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.UpdateTask(ctx, keys[0], TaskUpdate{LaneID: &laneID}); err != nil {
+		t.Fatal(err)
+	}
+	b, _ = s.GetBoard(ctx, p.Key)
+	var backlog []Task
+	for _, tk := range b.Tasks {
+		if tk.LaneName == "Backlog" {
+			backlog = append(backlog, tk)
+		}
+	}
+	if len(backlog) != 2 || backlog[1].Description != "eins" {
+		t.Fatalf("nach Lane-Wechsel: %+v", backlog)
+	}
+}
