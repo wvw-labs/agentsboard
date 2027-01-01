@@ -1272,3 +1272,35 @@ func TestNewTaskAppendedAtEnd(t *testing.T) {
 		t.Fatalf("nach Lane-Wechsel: %+v", backlog)
 	}
 }
+
+// AB-16: limit ersetzt ORDER BY nicht — die Auswahl ist deterministisch.
+func TestSearchLimitKeepsOrder(t *testing.T) {
+	s, ctx := newSvc(t)
+	p := mustCreate(t, s, ctx, "Limit Order")
+	// Erst-Insert in "In Arbeit" (letzte Lane-id), dann Backlog- und
+	// Offen-Tasks: ORDER BY lane_id stellt Backlog/Offen zuerst, die
+	// Scan-Reihenfolge liefert den In-Arbeit-Task zuerst.
+	if _, err := s.CreateTask(ctx, p.Key, "ia-first", "", "", 0, 0, 0, nil, "In Arbeit"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CreateTask(ctx, p.Key, "backlog-first", "", "", 0, 0, 0, nil, "Backlog"); err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range []string{"a", "b"} {
+		if _, err := s.CreateTask(ctx, p.Key, d, "", "", 0, 0, 0, nil, "Offen"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for run := 0; run < 3; run++ {
+		res, err := s.SearchTasks(ctx, TaskFilter{Limit: 3})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(res) != 3 {
+			t.Fatalf("len = %d", len(res))
+		}
+		if res[0].Description != "backlog-first" || res[1].Description != "a" || res[2].Description != "b" {
+			t.Fatalf("lauf %d: %q %q %q, erwartet backlog-first a b", run, res[0].Description, res[1].Description, res[2].Description)
+		}
+	}
+}

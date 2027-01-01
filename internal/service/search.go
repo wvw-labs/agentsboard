@@ -111,7 +111,8 @@ func (s *Service) SearchTasks(ctx context.Context, f TaskFilter) ([]Task, error)
 	}
 	order := "ORDER BY t.lane_id, t.position, t.id"
 	if f.Limit > 0 {
-		order = fmt.Sprintf("LIMIT %d", f.Limit)
+		// LIMIT hängt an die Sortierung, ersetzt sie nicht.
+		order = fmt.Sprintf("%s LIMIT %d", order, f.Limit)
 	}
 	return s.queryTasksRaw(ctx, taskSelectSQL+" "+where+" "+order, args...)
 }
