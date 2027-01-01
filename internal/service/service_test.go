@@ -897,3 +897,77 @@ func TestDueDatePureDate(t *testing.T) {
 		t.Fatal("heute fällig ist überfällig")
 	}
 }
+
+// AB-06: Mehrzeilige Results überleben Export+Import; result gehört zum
+// richtigen Task.
+func TestMultilineResultRoundTrip(t *testing.T) {
+	s, ctx := newSvc(t)
+	p := mustCreate(t, s, ctx, "Multi Result")
+	result := "Zeile eins\n\n## x\n- [ ] y"
+	tk, err := s.CreateTask(ctx, p.Key, "Task mit mehrzeiligem Result", result, "alice", 0, 0, 0, nil, "Offen")
+	if err != nil {
+		t.Fatal(err)
+	}
+	md, err := s.ExportMarkdown(ctx, p.Key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Import in frisches Projekt
+	p2 := mustCreate(t, s, ctx, "Multi Result Zwei")
+	if _, err := s.ImportMarkdown(ctx, p2.Key, md); err != nil {
+		t.Fatal(err)
+	}
+	b2, _ := s.GetBoard(ctx, p2.Key)
+	if len(b2.Tasks) != 1 {
+		t.Fatalf("tasks = %+v", b2.Tasks)
+	}
+	if b2.Tasks[0].Result != result {
+		t.Fatalf("result = %q, erwartet %q", b2.Tasks[0].Result, result)
+	}
+	if b2.Tasks[0].Description != tk.Description {
+		t.Fatalf("description = %q", b2.Tasks[0].Description)
+	}
+	_ = tk
+}
+
+// AB-06: Ein keyloser Task mit Result lässt den Vorgänger unberührt.
+func TestKeylessTaskResultDoesNotClobberPrevious(t *testing.T) {
+	s, ctx := newSvc(t)
+	p := mustCreate(t, s, ctx, "Keyless Result")
+	if _, err := s.CreateTask(ctx, p.Key, "Erster Task", "Resultat eins", "alice", 0, 0, 0, nil, "Offen"); err != nil {
+		t.Fatal(err)
+	}
+	md := `# Keyless Result
+
+Test
+
+## Offen
+
+- [ ] KRLR-1 §  § @alice §  §  §  § Erster Task
+  - result: Resultat eins
+- [ ] Ohne Key nur Beschreibung
+  - result: Gehört dem keylosen Task
+`
+	if _, err := s.ImportMarkdown(ctx, p.Key, md); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := s.GetBoard(ctx, p.Key)
+	var first, second *Task
+	for i := range b.Tasks {
+		switch b.Tasks[i].Description {
+		case "Erster Task":
+			first = &b.Tasks[i]
+		case "Ohne Key nur Beschreibung":
+			second = &b.Tasks[i]
+		}
+	}
+	if first == nil || second == nil {
+		t.Fatalf("tasks = %+v", b.Tasks)
+	}
+	if first.Result != "Resultat eins" {
+		t.Fatalf("erster Task: result = %q", first.Result)
+	}
+	if second.Result != "Gehört dem keylosen Task" {
+		t.Fatalf("keyloser Task: result = %q", second.Result)
+	}
+}

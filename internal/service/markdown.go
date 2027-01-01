@@ -103,7 +103,17 @@ func (s *Service) ExportMarkdown(ctx context.Context, ref string) (string, error
 			// ":" lebt nur in der Beschreibung (Titel: Beschreibung).
 			fmt.Fprintf(&sb, "%s § %s § %s § %s\n", labelStr, modStr, prioStr, t.Description)
 			if t.Result != "" {
-				fmt.Fprintf(&sb, "  - result: %s\n", t.Result)
+				// Mehrzeilige Results: Folgezeilen mit 4 Spaces einrücken,
+				// Leerzeilen als "    " schreiben (überleben den Import).
+				resultLines := strings.Split(t.Result, "\n")
+				fmt.Fprintf(&sb, "  - result: %s\n", resultLines[0])
+				for _, cont := range resultLines[1:] {
+					if cont == "" {
+						sb.WriteString("    \n")
+					} else {
+						sb.WriteString("    " + cont + "\n")
+					}
+				}
 			}
 		}
 		sb.WriteString("\n")
@@ -183,8 +193,9 @@ func (s *Service) ImportMarkdown(ctx context.Context, ref, md string) (ImportRes
 
 	var lane string
 	var lastImported string
-	for _, line := range strings.Split(md, "\n") {
-		line = strings.TrimRight(line, " \t")
+	rawLines := strings.Split(md, "\n")
+	for i := 0; i < len(rawLines); i++ {
+		line := strings.TrimRight(rawLines[i], " \t")
 		if strings.HasPrefix(line, "## ") {
 			lane = strings.TrimSpace(strings.TrimPrefix(line, "## "))
 			if _, ok := laneIDs[lane]; !ok {
@@ -193,10 +204,19 @@ func (s *Service) ImportMarkdown(ctx context.Context, ref, md string) (ImportRes
 			lastImported = ""
 			continue
 		}
-		// result-Unterpunkt gehört zum zuletzt importierten Task
+		// result-Unterpunkt gehört zum zuletzt importierten Task; Folgezeilen
+		// (4 Spaces Einrückung, Leerzeilen als "    ") werden zusammengesetzt.
 		trimmed := strings.TrimSpace(line)
 		if strings.HasPrefix(trimmed, "- result:") && lastImported != "" {
 			result := strings.TrimSpace(strings.TrimPrefix(trimmed, "- result:"))
+			var cont []string
+			for i+1 < len(rawLines) && strings.HasPrefix(rawLines[i+1], "    ") {
+				cont = append(cont, strings.TrimSpace(rawLines[i+1]))
+				i++
+			}
+			if len(cont) > 0 {
+				result = strings.TrimSpace(result + "\n" + strings.Join(cont, "\n"))
+			}
 			u := TaskUpdate{Result: &result}
 			if _, err := s.UpdateTask(ctx, lastImported, u); err != nil {
 				return res, err
@@ -207,6 +227,9 @@ func (s *Service) ImportMarkdown(ctx context.Context, ref, md string) (ImportRes
 		if m == nil {
 			continue
 		}
+		// Jede Task-Zeile beginnt mit leerem lastImported; es wird nur bei
+		// Erfolg auf den neuen Task gesetzt.
+		lastImported = ""
 		marker, rest := m[1], m[2]
 		l, ok := laneForMarker(marker)
 		if !ok {
@@ -308,8 +331,9 @@ func (s *Service) ImportMarkdown(ctx context.Context, ref, md string) (ImportRes
 		} else {
 			// ohne Key: Task trotzdem anlegen (Robustheit)
 			if desc != "" && lane != "" {
-				if _, cerr := s.CreateTask(ctx, board.Project.Key, desc, "", ownerName, derefI(labelID), derefI(moduleID), derefI(prioID), due, lane); cerr == nil {
+				if nt, cerr := s.CreateTask(ctx, board.Project.Key, desc, "", ownerName, derefI(labelID), derefI(moduleID), derefI(prioID), due, lane); cerr == nil {
 					res.Created++
+					lastImported = nt.Key
 				} else {
 					res.Skipped = append(res.Skipped, line)
 				}
