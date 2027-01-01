@@ -412,3 +412,68 @@ func TestAgentSessionBinding(t *testing.T) {
 		t.Fatal("set_agent fremd hätte fehlschlagen müssen")
 	}
 }
+
+// AB-01: Session ?agent=mira darf nur eigene Tasks schreiben.
+func TestAgentBindingEnforced(t *testing.T) {
+	ctx := context.Background()
+	d, err := db.Open(ctx, t.TempDir()+"/bind.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { d.Close() })
+	svc := service.New(d)
+	p, err := svc.CreateProject(ctx, "Bind Test", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bobTask, err := svc.CreateTask(ctx, p.Key, "Bobs Task", "", "bob", 0, 0, 0, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	server := NewServer(svc, "mira")
+	client := sdk.NewClient(&sdk.Implementation{Name: "bind-test"}, nil)
+	ct, st := sdk.NewInMemoryTransports()
+	go func() { _ = server.Run(ctx, st) }()
+	cs, err := client.Connect(ctx, ct, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { cs.Close() })
+
+	mustFail := func(tool string, args map[string]any) {
+		t.Helper()
+		res, err := cs.CallTool(ctx, &sdk.CallToolParams{Name: tool, Arguments: args})
+		if err != nil {
+			return // Tool-Aufruf-Fehler zählt auch als Scheitern
+		}
+		if !res.IsError {
+			t.Fatalf("%s sollte für mira auf Bobs Task scheitern, ergab: %+v", tool, res.StructuredContent)
+		}
+	}
+
+	// Schreiben auf fremden Task
+	mustFail("update_task", map[string]any{"task": bobTask.Key, "description": "geklaut"})
+	mustFail("move_task", map[string]any{"task": bobTask.Key, "lane": "Backlog"})
+	mustFail("delete_task", map[string]any{"task": bobTask.Key})
+	mustFail("agent_get_task", map[string]any{"agent": "mira", "task": bobTask.Key})
+
+	// create_task ohne Owner => owner=mira
+	created := callOK(t, cs, "create_task", map[string]any{"project": p.Key, "description": "Miras Task"})
+	if created["owner"] != "mira" {
+		t.Fatalf("create_task ohne Owner: owner = %v", created["owner"])
+	}
+	// create_task mit fremdem Owner => Fehler
+	mustFail("create_task", map[string]any{"project": p.Key, "description": "fremd", "owner": "bob"})
+
+	// import_project_markdown ist im Agent-Toolset nicht registriert
+	tools, err := cs.ListTools(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tool := range tools.Tools {
+		if tool.Name == "import_project_markdown" {
+			t.Fatal("import_project_markdown im Agent-Toolset registriert")
+		}
+	}
+}

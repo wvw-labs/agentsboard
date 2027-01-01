@@ -20,10 +20,12 @@ Agenten trauen.**
 
 - **Ein Board, zwei Welten**: Web-UI für Menschen, MCP-Server für LLM-Agenten.
   Dieselben Daten, dieselbe Wahrheit, keine Double-Entry-Buchhaltung.
-- **Rollen aus der URL**: `/mcp?agent=mira` liefert das Agent-Toolset (11 Tools)
-  und bindet die Session an diesen Owner — ein Agent kann nachweislich nur
-  seine eigenen Tasks anfaassen. `/mcp` ohne Parameter: das volle
-  Orchestrator-Toolset (19 Tools).
+- **Rollen aus der URL**: `/mcp?agent=mira` liefert das Agent-Toolset und
+  bindet die Session an diesen Owner — ein Agent kann nachweislich nur
+  seine eigenen Tasks anfaassen (Board und Suche bleiben fuer alle lesbar).
+  `/mcp` ohne Parameter: das volle Orchestrator-Toolset.
+  **Achtung:** Die Bindung ist keine Authentifizierung — der Client waehlt
+  den URL-Parameter selbst. Wer `?agent=bob` setzt, ist fuer das Board `bob`.
 - **Markdown als Austauschformat**: Jede Projekt-Lane als eine Markdown-Datei —
   diff- und merge-fähig, in Git versionierbar, von Agenten UND Menschen lesbar.
   Feldtrenner `§`, Beschreibung mit `Titel: Beschreibung`.
@@ -62,8 +64,10 @@ Ergebnis abgenommen.
   (EventSource + 5s-Polling-Fallback).
 - **MCP-Server** für LLM-Agents: Tasks anlegen/ändern/verschieben, eigene
   Agent-Rolle (`set_agent`). Rollen per URL-Parameter: `/mcp?agent=<name>`
-  liefert das Agent-Toolset (11 Tools) und bindet die Session an diesen
-  Owner; `/mcp` ohne Parameter das volle Orchestrator-Toolset (19 Tools).
+  liefert das Agent-Toolset und bindet die Session an diesen Owner
+  (schreiben nur auf eigene Tasks; Board/Suche bleiben lesbar);
+  `/mcp` ohne Parameter das volle Orchestrator-Toolset. Die Bindung ist
+  keine Authentifizierung: der Client wählt den Parameter selbst.
 - **Skills** für die Rollen: `agentsboard-orchestrator` und
   `agentsboard-agent` (Claude-kompatible SKILL.md mit Workflow- und
   Result-Konventionen).
@@ -227,10 +231,11 @@ Wenn der Webserver läuft:
 
 - `/mcp` — Orchestrator: alle 19 Tools (Projekte, Metadaten, Global-Settings,
   Archivieren, Löschen).
-- `/mcp?agent=mira` — Agent: 11 Tools (Queue, Tasks anlegen/ändern/bewegen,
-  Board lesen) + Session-Bindung: Aufrufe mit fremdem `agent`-Namen
-  (auch `set_agent`) scheitern. Der Agent arbeitet nachweislich nur seine
-  eigenen Sachen.
+- `/mcp?agent=mira` — Agent: Queue, Tasks anlegen/ändern/bewegen, Board
+  lesen + Session-Bindung: Aufrufe mit fremdem `agent`-Namen (auch
+  `set_agent`) scheitern; geschrieben wird nur auf eigene Tasks (Board
+  und Suche bleiben lesbar). Die Bindung ist keine Authentifizierung —
+  der Client wählt den URL-Parameter selbst.
 
 Die zugehörigen Rollen-Prompts liegen als Skills vor
 (`agentsboard-orchestrator`, `agentsboard-agent`).

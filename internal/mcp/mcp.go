@@ -36,7 +36,9 @@ func NewServer(svc *service.Service, boundAgent string) *sdk.Server {
 	}
 	sdk.AddTool(s, &sdk.Tool{Name: "get_project_board", Description: "Liefert den vollständigen Projekt-Board-Stand: Lanes, Labels, Module, Prioritäten und alle Tasks."}, reg.getBoard)
 	sdk.AddTool(s, &sdk.Tool{Name: "export_project_markdown", Description: "Exportiert das ganze Projekt als Markdown: H1 = Projektname, Description darunter, je Lane eine H2-Sektion, Tasks als '- [marker] KEY · due · @owner · label/module/priority — Beschreibung' mit '- result:'-Unterpunkt. Marker: [-] Backlog, [ ] Offen, [+] In Arbeit, [~] Review, [x] Abgeschlossen."}, reg.exportMarkdown)
-	sdk.AddTool(s, &sdk.Tool{Name: "import_project_markdown", Description: "Importiert Markdown (Export-Format) zurück ins Projekt: bestehende Keys werden aktualisiert (Lane/Due/Owner/Meta/Result), neue Zeilen angelegt, nicht erwähnte Tasks bleiben. Lane-Headings müssen existieren."}, reg.importMarkdown)
+	if orch {
+		sdk.AddTool(s, &sdk.Tool{Name: "import_project_markdown", Description: "Importiert Markdown (Export-Format) zurück ins Projekt: bestehende Keys werden aktualisiert (Lane/Due/Owner/Meta/Result), neue Zeilen angelegt, nicht erwähnte Tasks bleiben. Lane-Headings müssen existieren."}, reg.importMarkdown)
+	}
 	if orch {
 		sdk.AddTool(s, &sdk.Tool{Name: "configure_project_metadata", Description: "Verwaltet Lanes, Labels, Module und Prioritäten. action: add (name; optional color, is_done für Lanes, position/target für Lane-Reihenfolge), update (id, name, optional color/is_done), delete (id; Lanes mit Tasks brauchen target=Ziel-Lane-ID, letzte Lane nicht löschbar), reorder (id, position 0-basiert; für Lanes und Prioritäten). Label/Modul/Priorität löschen setzt das Feld der betroffenen Tasks auf NULL."}, reg.configureMetadata)
 	}
@@ -70,6 +72,18 @@ type registry struct {
 // resolveAgent erzwingt die Session-Bindung: wenn der Client mit ?agent=gebunden
 // ist, müssen alle Agent-Aufrufe denselben Namen tragen (oder keinen, dann gilt
 // der Bindung). So arbeitet jeder Agent wirklich nur seine eigenen Sachen.
+// guardBoundWrite erzwingt die Session-Bindung beim Schreiben: Nur Tasks
+// des gebundenen Agenten dürfen geändert/verschoben werden.
+func (r *registry) guardBoundWrite(t *service.Task) error {
+	if r.bound == "" {
+		return nil
+	}
+	if t.Owner != r.bound {
+		return fmt.Errorf("session gebunden an %q, Task %s gehört an %q", r.bound, t.Key, t.Owner)
+	}
+	return nil
+}
+
 func (r *registry) resolveAgent(called string) (string, error) {
 	if r.bound == "" {
 		return called, nil
@@ -268,7 +282,13 @@ func (r *registry) createTask(ctx context.Context, _ *sdk.CallToolRequest, in cr
 		return nil, nil, err
 	}
 	owner := in.Owner
-	if owner == "" {
+	if r.bound != "" {
+		// Gebundene Session: Owner ist immer der gebundene Agent.
+		if owner != "" && owner != r.bound {
+			return nil, nil, fmt.Errorf("session gebunden an %q, Owner %q ist nicht erlaubt", r.bound, owner)
+		}
+		owner = r.bound
+	} else if owner == "" {
 		r.agent.Lock()
 		owner = r.curAgent
 		r.agent.Unlock()
@@ -309,6 +329,12 @@ func (r *registry) updateTask(ctx context.Context, _ *sdk.CallToolRequest, in up
 	old, err := r.svc.GetTask(ctx, in.Task)
 	if err != nil {
 		return nil, nil, fmt.Errorf("Task %s: %w", in.Task, err)
+	}
+	if err := r.guardBoundWrite(old); err != nil {
+		return nil, nil, err
+	}
+	if r.bound != "" && in.Owner != nil && *in.Owner != r.bound && *in.Owner != "" {
+		return nil, nil, fmt.Errorf("session gebunden an %q, Owner kann nicht auf %q gesetzt werden", r.bound, *in.Owner)
 	}
 	u := service.TaskUpdate{}
 	if in.Description != nil {
@@ -378,6 +404,9 @@ func (r *registry) moveTask(ctx context.Context, _ *sdk.CallToolRequest, in move
 	if err != nil {
 		return nil, nil, fmt.Errorf("Task %s: %w", in.Task, err)
 	}
+	if err := r.guardBoundWrite(t); err != nil {
+		return nil, nil, err
+	}
 	laneRef := in.Lane
 	if strings.TrimSpace(laneRef) == "" {
 		laneRef = fmt.Sprintf("%d", t.LaneID)
@@ -394,6 +423,11 @@ func (r *registry) moveTask(ctx context.Context, _ *sdk.CallToolRequest, in move
 }
 
 func (r *registry) deleteTask(ctx context.Context, _ *sdk.CallToolRequest, in taskRefIn) (*sdk.CallToolResult, any, error) {
+	if t, err := r.svc.GetTask(ctx, in.Task); err == nil {
+		if err := r.guardBoundWrite(t); err != nil {
+			return nil, nil, err
+		}
+	}
 	if err := r.svc.DeleteTask(ctx, in.Task); err != nil {
 		return nil, nil, fmt.Errorf("Task %s löschen: %w", in.Task, err)
 	}
@@ -624,10 +658,12 @@ func (r *registry) agentGetTask(ctx context.Context, _ *sdk.CallToolRequest, in 
 	if agent == "" {
 		return nil, nil, fmt.Errorf("agent ist Pflicht")
 	}
-	_ = agent
 	t, err := r.svc.GetTask(ctx, in.Task)
 	if err != nil {
 		return nil, nil, err
+	}
+	if r.bound != "" && t.Owner != agent {
+		return nil, nil, fmt.Errorf("Task %s gehört an %q, nicht an %q", t.Key, t.Owner, agent)
 	}
 	return nil, t, nil
 }
