@@ -509,3 +509,28 @@ func TestImportDescriptionRoundTrip(t *testing.T) {
 		t.Fatalf("beschreibung nach overwrite = %q", p3.Description)
 	}
 }
+
+// AB-22: Fremder Host-Header (DNS-Rebinding) => 403.
+func TestHostHeaderAllowlist(t *testing.T) {
+	ts, _ := newTestServer(t)
+	getWithHost := func(host string) int {
+		t.Helper()
+		req, _ := http.NewRequest("GET", ts.URL+"/", nil)
+		req.Host = host // der Transport bevorzugt req.Host vor dem Header
+		res, err := ts.Client().Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		return res.StatusCode
+	}
+	if code := getWithHost("evil.example.com"); code != 403 {
+		t.Fatalf("fremder Host: %d", code)
+	}
+	if code := getWithHost("localhost:8123"); code != 200 {
+		t.Fatalf("localhost: %d", code)
+	}
+	if code := getWithHost("127.0.0.1:8123"); code != 200 {
+		t.Fatalf("127.0.0.1: %d", code)
+	}
+}

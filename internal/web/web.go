@@ -8,6 +8,7 @@ import (
 	"html/template"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -30,6 +31,38 @@ type Server struct {
 
 	mu      sync.Mutex
 	clients map[chan struct{}]struct{} // SSE-Verbindungen für Live-Updates
+
+	allowedHosts []string // Host-Allowlist gegen DNS-Rebinding (leer = Defaults)
+}
+
+// defaultAllowedHosts sind die ohne Konfiguration erlaubten Host-Header.
+var defaultAllowedHosts = []string{"localhost", "127.0.0.1", "[::1]", "::1"}
+
+// SetAllowedHosts ergänzt die Host-Allowlist (für --allowed-hosts).
+func (s *Server) SetAllowedHosts(hosts []string) {
+	s.allowedHosts = append(append([]string{}, defaultAllowedHosts...), hosts...)
+}
+
+// hostCheck lehnt Request-Hosts ab, die nicht in der Allowlist stehen
+// (DNS-Rebinding: attacker.com löst auf 127.0.0.1 auf, Host-Header bleibt).
+func (s *Server) hostCheck(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		host := r.Host
+		if h, _, err := net.SplitHostPort(r.Host); err == nil {
+			host = h
+		}
+		allowed := s.allowedHosts
+		if len(allowed) == 0 {
+			allowed = defaultAllowedHosts
+		}
+		for _, a := range allowed {
+			if strings.EqualFold(a, host) {
+				next.ServeHTTP(w, r)
+				return
+			}
+		}
+		http.Error(w, "Host nicht erlaubt", http.StatusForbidden)
+	})
 }
 
 // New builds the web server. mcpHandler serves /mcp (may be nil).
@@ -65,7 +98,7 @@ func New(svc *service.Service, log *slog.Logger, mcpHandler http.Handler) *Serve
 
 // Handler returns the fully wrapped HTTP handler.
 func (s *Server) Handler() http.Handler {
-	return s.cop.Handler(accessLog(s.log, recoverer(s.log, s.bodyLimit(s.mux))))
+	return s.cop.Handler(s.hostCheck(accessLog(s.log, recoverer(s.log, s.bodyLimit(s.mux)))))
 }
 
 func accessLog(log *slog.Logger, next http.Handler) http.Handler {
