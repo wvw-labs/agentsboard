@@ -842,7 +842,7 @@ func (s *Server) updateGlobalSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	section := form("section")
 	switch section {
-	case "owners", "lanes", "labels", "modules", "priorities", "language":
+	case "owners", "labels", "modules", "priorities", "language":
 	default:
 		http.Error(w, "Unbekannter Bereich", http.StatusBadRequest)
 		return

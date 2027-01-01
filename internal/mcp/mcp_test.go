@@ -223,14 +223,10 @@ func TestToolsEndToEnd(t *testing.T) {
 	if !ownerFound {
 		t.Fatalf("owner nicht hinzugefügt: %v", owners)
 	}
-	gs = callOK(t, cs, "update_global_settings", map[string]any{"section": "lanes", "action": "add", "name": "MCP-Lane", "is_done": true})
-	lanes2 := gs["lanes"].([]any)
-	if len(lanes2) != 5 {
-		t.Fatalf("lane add global: %v", lanes2)
-	}
-	gs = callOK(t, cs, "update_global_settings", map[string]any{"section": "lanes", "action": "delete", "name": "MCP-Lane"})
-	if len(gs["lanes"].([]any)) != 4 {
-		t.Fatalf("lane delete global: %v", gs["lanes"])
+	// lanes sind fix: die Sektion gibt es nicht mehr
+	res = call(t, cs, "update_global_settings", map[string]any{"section": "lanes", "action": "add", "name": "MCP-Lane"})
+	if !res.IsError || !strings.Contains(textOf(res), "fix") {
+		t.Fatalf("lane add global sollte scheitern: %s", textOf(res))
 	}
 
 	// Agent-Rolle: set_agent + get_tasks

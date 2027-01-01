@@ -252,7 +252,8 @@ func (s *Service) createProject(ctx context.Context, name, keyOverride, descript
 		if err != nil {
 			return err
 		}
-		projectLanes := append([]GlobalLane{{Name: BacklogLane}}, g.Lanes...)
+		// Lanes sind immer die fixen fünf — auch bei manipulierten Settings.
+		projectLanes := canonicalProjectLanes()
 		for i, l := range projectLanes {
 			if _, err := tx.ExecContext(ctx,
 				`INSERT INTO lanes (project_id, name, position, is_done) VALUES (?, ?, ?, ?)`,

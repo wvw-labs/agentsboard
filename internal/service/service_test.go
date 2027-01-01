@@ -1023,3 +1023,41 @@ func TestNotifyOnlyOnMutation(t *testing.T) {
 	mustOne("CreateProject", func() { s.CreateProject(ctx, "Andere", "") })
 	mustOne("DeleteProject", func() { s.DeleteProject(ctx, p.Key) })
 }
+
+// AB-08: Auch bei manipulierten gespeicherten Settings haben neue Projekte
+// immer exakt die fixen fünf Lanes.
+func TestNewProjectsAlwaysCanonicalLanes(t *testing.T) {
+	s, ctx := newSvc(t)
+	// Gespeicherte Settings direkt manipulieren: Zusatz-Lane, doppeltes Backlog
+	_, err := s.db.SQLDB().ExecContext(ctx, `INSERT INTO settings (key, value) VALUES ('global', ?)
+		ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+		`{"language":"de","lanes":[{"name":"Zusatz","is_done":false},{"name":"Backlog","is_done":true}],"labels":[{"name":"task","color":"#111111"}],"modules":["frontend"],"priorities":[{"name":"none","color":"#9ca3af"}],"owners":["alice"]}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g, err := s.GetGlobalSettings(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := s.CreateProject(ctx, "Kanonical", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := s.GetBoard(ctx, p.Key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(b.Lanes) != 5 {
+		t.Fatalf("lanes = %d: %+v", len(b.Lanes), b.Lanes)
+	}
+	want := []string{"Backlog", "Offen", "In Arbeit", "Review", "Abgeschlossen"}
+	for i, l := range b.Lanes {
+		if l.Name != want[i] {
+			t.Fatalf("lane %d = %q, erwartet %q", i, l.Name, want[i])
+		}
+	}
+	// lanes sind aus den globalen Settings raus
+	if _, err := MutateGlobal(g, "lanes", "add", "Neu", "", false); err == nil {
+		t.Fatal("lanes-add sollte fehlschlagen")
+	}
+}

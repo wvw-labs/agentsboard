@@ -14,7 +14,6 @@ import (
 // GlobalSettings are the app-wide defaults and the global owner list.
 type GlobalSettings struct {
 	Language   string           `json:"language"` // UI-Sprache: "de" oder "en"
-	Lanes      []GlobalLane     `json:"lanes"`
 	Labels     []GlobalLabel    `json:"labels"`
 	Modules    []string         `json:"modules"`
 	Priorities []GlobalPriority `json:"priorities"`
@@ -24,6 +23,16 @@ type GlobalSettings struct {
 type GlobalLane struct {
 	Name   string `json:"name"`
 	IsDone bool   `json:"is_done"`
+}
+
+// canonicalProjectLanes sind die fixen Lanes jedes Projekts: Backlog plus
+// defaultLanes. Lane-Settings gibt es nicht — das sind immer genau fünf.
+func canonicalProjectLanes() []GlobalLane {
+	lanes := []GlobalLane{{Name: BacklogLane, IsDone: false}}
+	for _, l := range defaultLanes {
+		lanes = append(lanes, GlobalLane{Name: l.name, IsDone: l.isDone})
+	}
+	return lanes
 }
 
 type GlobalLabel struct {
@@ -41,14 +50,6 @@ func DefaultGlobalSettings() GlobalSettings {
 	g := GlobalSettings{
 		Owners:   []string{"alice", "bob", "carol", "mira", "bonsai", "james", "picasso"},
 		Language: "de",
-	}
-	for i, l := range g.Lanes {
-		if l.Name == "In Bearbeitung" {
-			g.Lanes[i].Name = "In Arbeit"
-		}
-	}
-	for _, l := range defaultLanes {
-		g.Lanes = append(g.Lanes, GlobalLane{Name: l.name, IsDone: l.isDone})
 	}
 	for _, l := range defaultLabels {
 		g.Labels = append(g.Labels, GlobalLabel{Name: l.Name, Color: l.Color})
@@ -159,11 +160,7 @@ func MutateGlobal(g GlobalSettings, section, action, name, color string, isDone 
 			g.Owners = append(g.Owners, strings.TrimSpace(name))
 		}
 	case "lanes":
-		if action == string(ActionDelete) {
-			g.Lanes = removeFunc(g.Lanes, name, func(l GlobalLane) string { return l.Name })
-		} else if strings.TrimSpace(name) != "" {
-			g.Lanes = append(g.Lanes, GlobalLane{Name: strings.TrimSpace(name), IsDone: isDone})
-		}
+		return g, vErr("Lanes sind fix: Backlog + Offen/In Arbeit/Review/Abgeschlossen. Lane-Settings gibt es nicht.")
 	case "labels":
 		if action != string(ActionDelete) {
 			if err := validateMetaName(strings.TrimSpace(name)); err != nil {
