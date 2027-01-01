@@ -254,21 +254,10 @@ func (s *Server) createProject(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		md := string(buf)
-		h1Name, h1Desc := "", ""
-		for _, l := range strings.Split(md, "\n") {
-			lt := strings.TrimSpace(l)
-			if h1Name == "" && strings.HasPrefix(lt, "# ") && !strings.HasPrefix(lt, "## ") {
-				h1Name = strings.TrimSpace(strings.TrimPrefix(lt, "# "))
-				for _, nl := range strings.Split(md, "\n") {
-					nt := strings.TrimSpace(nl)
-					if nt == "" || strings.HasPrefix(nt, "#") || strings.HasPrefix(nt, "- [") {
-						continue
-					}
-					h1Desc = nt
-					break
-				}
-				break
-			}
+		// Gemeinsamer Parser: H1 + Beschreibung (alles bis zum ersten H2)
+		h1Name, h1Desc := service.ParseMarkdownHeader(md)
+		if desc == "" {
+			desc = h1Desc
 		}
 		overwrite := r.FormValue("overwrite") == "1"
 		if overwrite {

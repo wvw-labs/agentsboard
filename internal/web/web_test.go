@@ -2,8 +2,10 @@ package web
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"log/slog"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -423,5 +425,87 @@ func TestTaskOwnerOutsideProjectOwnersSurvives(t *testing.T) {
 	got, _ := svc.GetTask(ctx, tk.Key)
 	if got.Owner != "zed" {
 		t.Fatalf("owner verloren: %+v", got)
+	}
+}
+
+// AB-09: Import-Beschreibung: leer bleibt leer, mehrzeilig überlebt,
+// in beiden Modi identisch.
+func TestImportDescriptionRoundTrip(t *testing.T) {
+	ts, svc := newTestServer(t)
+	ctx := context.Background()
+
+	mdMulti := "# Import Desc\n\nZeile eins\nZeile zwei\n\n## Backlog\n\n- [-] IMPR-1 §  § @alice §  §  §  § Erster Task\n"
+	mdEmpty := "# Leer Desc\n\n## Backlog\n\n- [-] LEERD-1 §  § @bob §  §  §  § Zweiter Task\n"
+
+	importFile := func(fileContent, overwrite string) *http.Response {
+		t.Helper()
+		var body bytes.Buffer
+		w := multipart.NewWriter(&body)
+		fw, _ := w.CreateFormFile("markdown_file", "import.md")
+		fw.Write([]byte(fileContent))
+		w.WriteField("overwrite", overwrite)
+		w.Close()
+		req, _ := http.NewRequest("POST", ts.URL+"/projects", &body)
+		req.Header.Set("Content-Type", w.FormDataContentType())
+		res, err := ts.Client().Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res
+	}
+
+	// Modus "neu", mehrzeilig
+	res := importFile(mdMulti, "0")
+	if res.StatusCode != 200 && res.StatusCode != 303 {
+		t.Fatalf("import neu: %d %s", res.StatusCode, mustBody(t, res))
+	}
+	res.Body.Close()
+	projects, _ := svc.ListProjects(ctx, "created", "")
+	if len(projects) != 1 {
+		t.Fatalf("projekte: %+v", projects)
+	}
+	p := projects[0]
+	if p.Name != "Import Desc" {
+		t.Fatalf("name = %q", p.Name)
+	}
+	if p.Description != "Zeile eins\nZeile zwei" {
+		t.Fatalf("beschreibung = %q", p.Description)
+	}
+
+	// Modus "überschreiben": Export zurück importieren => Beschreibung bleibt
+	md, err := svc.ExportMarkdown(ctx, p.Key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res = importFile(md, "1")
+	res.Body.Close()
+	p2, _ := svc.GetProject(ctx, p.Key)
+	if p2.Description != "Zeile eins\nZeile zwei" {
+		t.Fatalf("beschreibung nach overwrite = %q", p2.Description)
+	}
+
+	// Leere Beschreibung: bleibt leer (nicht "(leer)")
+	res = importFile(mdEmpty, "0")
+	res.Body.Close()
+	projects, _ = svc.ListProjects(ctx, "created", "")
+	var leeres *service.Project
+	for i := range projects {
+		if projects[i].Name == "Leer Desc" {
+			leeres = &projects[i]
+		}
+	}
+	if leeres == nil {
+		t.Fatalf("projekt fehlt: %+v", projects)
+	}
+	if leeres.Description != "" {
+		t.Fatalf("beschreibung = %q, erwartet leer", leeres.Description)
+	}
+	// Roundtrip leer: Export enthält keine Beschreibung, Re-Import bleibt leer
+	mdEmptyExport, _ := svc.ExportMarkdown(ctx, leeres.Key)
+	res = importFile(mdEmptyExport, "1")
+	res.Body.Close()
+	p3, _ := svc.GetProject(ctx, leeres.Key)
+	if p3.Description != "" {
+		t.Fatalf("beschreibung nach overwrite = %q", p3.Description)
 	}
 }

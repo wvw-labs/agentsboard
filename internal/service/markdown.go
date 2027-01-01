@@ -121,6 +121,36 @@ func (s *Service) ExportMarkdown(ctx context.Context, ref string) (string, error
 	return sb.String(), nil
 }
 
+// ParseMarkdownHeader liest aus dem Export-Format den H1-Namen und die
+// Beschreibung: alles zwischen H1 und dem ersten H2, mehrzeilig mit \n
+// verbunden. Führt eine gemeinsame Quelle für Import und Web-Upload.
+func ParseMarkdownHeader(md string) (name, desc string) {
+	var descLines []string
+	seenH1 := false
+	for _, l := range strings.Split(md, "\n") {
+		lt := strings.TrimSpace(l)
+		if !seenH1 {
+			if strings.HasPrefix(lt, "# ") && !strings.HasPrefix(lt, "## ") {
+				seenH1 = true
+				name = strings.TrimSpace(strings.TrimPrefix(lt, "# "))
+			}
+			continue
+		}
+		if strings.HasPrefix(lt, "## ") {
+			break
+		}
+		descLines = append(descLines, lt)
+	}
+	// Leading/Trailing-Leerzeilen abschneiden
+	for len(descLines) > 0 && descLines[0] == "" {
+		descLines = descLines[1:]
+	}
+	for len(descLines) > 0 && descLines[len(descLines)-1] == "" {
+		descLines = descLines[:len(descLines)-1]
+	}
+	return name, strings.Join(descLines, "\n")
+}
+
 type ImportResult struct {
 	Created int
 	Updated int
@@ -132,24 +162,8 @@ type ImportResult struct {
 // bleiben unangetastet. Unbekannte Lane-Headings => Fehler.
 func (s *Service) ImportMarkdown(ctx context.Context, ref, md string) (ImportResult, error) {
 	var res ImportResult
-	// H1 = Projektname, erster Textblock = Beschreibung
-	lines := strings.Split(md, "\n")
-	h1Name, h1Desc := "", ""
-	for i, l := range lines {
-		lt := strings.TrimSpace(l)
-		if h1Name == "" && strings.HasPrefix(lt, "# ") && !strings.HasPrefix(lt, "## ") {
-			h1Name = strings.TrimSpace(strings.TrimPrefix(lt, "# "))
-			for _, nl := range lines[i+1:] {
-				nt := strings.TrimSpace(nl)
-				if nt == "" || strings.HasPrefix(nt, "#") || strings.HasPrefix(nt, "- [") {
-					continue
-				}
-				h1Desc = nt
-				break
-			}
-			break
-		}
-	}
+	// H1 = Projektname, alles bis zum ersten H2 = Beschreibung
+	h1Name, h1Desc := ParseMarkdownHeader(md)
 	board, err := s.GetBoard(ctx, ref)
 	if err != nil {
 		// Projekt existiert nicht: aus H1 anlegen
@@ -165,8 +179,12 @@ func (s *Service) ImportMarkdown(ctx context.Context, ref, md string) (ImportRes
 		if err != nil {
 			return res, err
 		}
-	} else if h1Name != "" && h1Name != board.Project.Name {
-		if _, uerr := s.UpdateProject(ctx, board.Project.Key, h1Name, h1Desc, true, true); uerr != nil {
+	} else if (h1Name != "" && h1Name != board.Project.Name) || h1Desc != board.Project.Description {
+		name := h1Name
+		if name == "" {
+			name = board.Project.Name
+		}
+		if _, uerr := s.UpdateProject(ctx, board.Project.Key, name, h1Desc, h1Name != "", true); uerr != nil {
 			return res, uerr
 		}
 	}
