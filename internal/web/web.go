@@ -305,9 +305,9 @@ func (s *Server) createProject(w http.ResponseWriter, r *http.Request) {
 		// Ohne Übersteuerung: Formular-Werte übersteuern H1/Beschreibung
 		if !overwrite && (name != "" || desc != "") {
 			if _, uerr := s.svc.UpdateProject(r.Context(), p.Key, name, desc, name != "", desc != ""); uerr != nil {
-			http.Error(w, uerr.Error(), statusFor(uerr))
-			return
-		}
+				http.Error(w, uerr.Error(), statusFor(uerr))
+				return
+			}
 		}
 		to := "/projects/" + strconv.FormatInt(p.ID, 10)
 		if r.Header.Get("HX-Request") != "" {
