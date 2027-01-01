@@ -1006,9 +1006,10 @@ func (s *Service) SetProjectOwners(ctx context.Context, projectID int64, owners 
 	})
 }
 
-// TasksByOwner returns tasks owned by the given owner (optionally limited to a project).
-func (s *Service) TasksByOwner(ctx context.Context, owner, projectRef string, limit int) ([]Task, error) {
-	return s.SearchTasks(ctx, TaskFilter{Owner: owner, ProjectRef: projectRef, Limit: limit})
+// TasksByOwner returns tasks owned by the given owner (optionally limited
+// to a project and a lane; lane applies before the limit).
+func (s *Service) TasksByOwner(ctx context.Context, owner, projectRef string, limit int, lane string) ([]Task, error) {
+	return s.SearchTasks(ctx, TaskFilter{Owner: owner, ProjectRef: projectRef, Limit: limit, Lane: lane})
 }
 
 // CountProjects returns the number of projects.

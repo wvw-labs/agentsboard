@@ -613,7 +613,7 @@ func (r *registry) getTasks(ctx context.Context, _ *sdk.CallToolRequest, in getT
 	if agent == "" {
 		return nil, nil, fmt.Errorf("kein agent angegeben: set_agent aufrufen oder agent-Parameter mitgeben")
 	}
-	tasks, err := r.svc.TasksByOwner(ctx, agent, in.Project, in.Limit)
+	tasks, err := r.svc.TasksByOwner(ctx, agent, in.Project, in.Limit, "")
 	if err != nil {
 		return nil, nil, err
 	}
@@ -635,18 +635,10 @@ func (r *registry) agentGetTasks(ctx context.Context, _ *sdk.CallToolRequest, in
 	if agent == "" {
 		return nil, nil, fmt.Errorf("agent ist Pflicht")
 	}
-	tasks, err := r.svc.TasksByOwner(ctx, agent, in.Project, in.Limit)
+	// Lane filtert schon in SQL — vor dem Limit.
+	tasks, err := r.svc.TasksByOwner(ctx, agent, in.Project, in.Limit, in.Lane)
 	if err != nil {
 		return nil, nil, err
-	}
-	if in.Lane != "" {
-		var out []service.Task
-		for _, t := range tasks {
-			if t.LaneName == in.Lane {
-				out = append(out, t)
-			}
-		}
-		tasks = out
 	}
 	return nil, tasks, nil
 }

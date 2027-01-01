@@ -1304,3 +1304,25 @@ func TestSearchLimitKeepsOrder(t *testing.T) {
 		}
 	}
 }
+
+// AB-17: Der Lane-Filter greift vor dem Limit.
+func TestLaneFilterBeforeLimit(t *testing.T) {
+	s, ctx := newSvc(t)
+	p := mustCreate(t, s, ctx, "Lane Limit")
+	// Vier In-Arbeit-Tasks (zuerst inserted), dann ein Backlog-Task
+	for i := 0; i < 4; i++ {
+		if _, err := s.CreateTask(ctx, p.Key, "ia", "", "alice", 0, 0, 0, nil, "In Arbeit"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.CreateTask(ctx, p.Key, "backlog-task", "", "alice", 0, 0, 0, nil, "Backlog"); err != nil {
+		t.Fatal(err)
+	}
+	tasks, err := s.TasksByOwner(ctx, "alice", p.Key, 2, "Backlog")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tasks) != 1 || tasks[0].Description != "backlog-task" {
+		t.Fatalf("tasks: %+v", tasks)
+	}
+}

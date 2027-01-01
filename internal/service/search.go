@@ -11,6 +11,7 @@ import (
 type TaskFilter struct {
 	ProjectRef string // empty = all projects
 	Owner      string
+	Lane       string // lane name
 	Label      string // label name
 	Module     string // module name
 	Priority   string // priority name
@@ -39,6 +40,10 @@ func (s *Service) SearchTasks(ctx context.Context, f TaskFilter) ([]Task, error)
 			conds = append(conds, "t.owner = ?")
 			args = append(args, f.Owner)
 		}
+	}
+	if f.Lane != "" {
+		conds = append(conds, "l.name = ?")
+		args = append(args, f.Lane)
 	}
 	if f.Label != "" {
 		conds = append(conds, "lb.name = ?")
