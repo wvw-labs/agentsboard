@@ -293,6 +293,23 @@ func (r *registry) createTask(ctx context.Context, _ *sdk.CallToolRequest, in cr
 		owner = r.curAgent
 		r.agent.Unlock()
 	}
+	// Nur im Projekt konfigurierte Agenten sind als Owner erlaubt.
+	if owner != "" {
+		po, poerr := r.svc.ProjectOwners(ctx, p.ID)
+		if poerr != nil {
+			return nil, nil, poerr
+		}
+		known := false
+		for _, o := range po {
+			if o == owner {
+				known = true
+				break
+			}
+		}
+		if !known {
+			return nil, nil, fmt.Errorf("Agent %q ist für Projekt %s nicht konfiguriert", owner, p.Key)
+		}
+	}
 	task, err := r.svc.CreateTask(ctx, p.Key, in.Description, in.Result, owner, labelID, moduleID, priorityID, due, in.Lane)
 	if err != nil {
 		return nil, nil, fmt.Errorf("Task anlegen: %w", err)

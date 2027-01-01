@@ -385,3 +385,43 @@ func TestSSELiveUpdate(t *testing.T) {
 		t.Fatal("kein refresh-Event nach Mutation erhalten")
 	}
 }
+
+// AB-05: Task mit Owner ausserhalb der Projekt-Owner-Liste: Modal zeigt
+// ihn, Speichern lässt ihn erhalten.
+func TestTaskOwnerOutsideProjectOwnersSurvives(t *testing.T) {
+	ts, svc := newTestServer(t)
+	ctx := context.Background()
+	p, err := svc.CreateProject(ctx, "Owner Keep", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tk, err := svc.CreateTask(ctx, p.Key, "Fremder Owner", "", "zed", 0, 0, 0, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	owners, _ := svc.ProjectOwners(ctx, 1)
+	for _, o := range owners {
+		if o == "zed" {
+			t.Fatal("zed ist kein Projekt-Owner, Test unhaltbar")
+		}
+	}
+	// Modal öffnen: Owner muss als Option dabei sein und ausgewählt sein
+	res := do(t, ts, "GET", "/projects/1/tasks/"+itoa(tk.ID)+"/edit", nil, nil)
+	body := mustBody(t, res)
+	if !strings.Contains(body, `<option value="zed" selected>zed</option>`) {
+		t.Fatalf("zed nicht als selektierte Option im Modal: %s", body)
+	}
+	// Unverändert speichern
+	res = do(t, ts, "POST", "/projects/1/tasks/"+itoa(tk.ID), url.Values{
+		"description": {"Fremder Owner"}, "result": {""}, "owner": {"zed"},
+		"label_id": {"0"}, "module_id": {"0"}, "priority_id": {"0"},
+		"lane_id": {"1"},
+	}, nil)
+	if res.StatusCode != 200 {
+		t.Fatalf("update: %d", res.StatusCode)
+	}
+	got, _ := svc.GetTask(ctx, tk.Key)
+	if got.Owner != "zed" {
+		t.Fatalf("owner verloren: %+v", got)
+	}
+}

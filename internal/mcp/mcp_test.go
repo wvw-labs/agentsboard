@@ -477,3 +477,36 @@ func TestAgentBindingEnforced(t *testing.T) {
 		}
 	}
 }
+
+// AB-05: create_task mit Projekt-fremdem Agent scheitert.
+func TestCreateTaskForeignAgentRejected(t *testing.T) {
+	client, svc := newTestServer(t)
+	ctx := context.Background()
+	p, err := svc.CreateProject(ctx, "Foreign Agent", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ct, st := sdk.NewInMemoryTransports()
+	srv := NewServer(svc, "")
+	go func() { _ = srv.Run(ctx, st) }()
+	cs, err := client.Connect(ctx, ct, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := cs.CallTool(ctx, &sdk.CallToolParams{Name: "create_task", Arguments: map[string]any{
+		"project": p.Key, "description": "fremd", "owner": "stranger",
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !res.IsError || !strings.Contains(textOf(res), "stranger") {
+		t.Fatalf("fremder Agent nicht abgelehnt: %+v %s", res, textOf(res))
+	}
+	// Ein Projekt-Owner funktioniert
+	res, err = cs.CallTool(ctx, &sdk.CallToolParams{Name: "create_task", Arguments: map[string]any{
+		"project": p.Key, "description": "eigen", "owner": "alice",
+	}})
+	if err != nil || res.IsError {
+		t.Fatalf("eigener Owner abgelehnt: %v %s", err, textOf(res))
+	}
+}

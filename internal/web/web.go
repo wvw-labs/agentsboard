@@ -596,6 +596,20 @@ func (s *Server) renderModal(w http.ResponseWriter, r *http.Request, b *service.
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	owners, _ := s.svc.ProjectOwners(r.Context(), b.Project.ID)
+	// Den aktuellen Owner immer anbieten, auch wenn er nicht in der
+	// Projekt-Owner-Liste steht — sonst leert Speichern das Feld.
+	if fd.Owner != "" {
+		found := false
+		for _, o := range owners {
+			if o == fd.Owner {
+				found = true
+				break
+			}
+		}
+		if !found {
+			owners = append([]string{fd.Owner}, owners...)
+		}
+	}
 	lang := "de"
 	if g, err := s.svc.GetGlobalSettings(r.Context()); err == nil {
 		lang = i18n.Normalize(g.Language)

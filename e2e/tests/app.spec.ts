@@ -352,12 +352,8 @@ test('Ansicht bei 375px', async ({ cleanPage: page }) => {
 });
 
 test('per MCP erstellter Task erscheint im Board', async ({ cleanPage: page }) => {
-  await createProject(page, 'MCP Erscheint');
-  const boardUrl = page.url();
-  await page.goto('/');
-  const mcpKey = await page.locator('[data-testid^="project-card-"]').first().locator('.project-key').innerText();
-  await page.goto(boardUrl);
-
+  // mcp-bot zuerst als globalen Agenten anlegen, damit das Projekt ihn
+  // als konfigurierten Owner übernimmt (sonst lehnt create_task ab).
   const init = await fetch('http://127.0.0.1:8123/mcp', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
@@ -374,6 +370,22 @@ test('per MCP erstellter Task erscheint im Board', async ({ cleanPage: page }) =
     Accept: 'application/json, text/event-stream',
   };
   if (sessionId) headers['mcp-session-id'] = sessionId;
+
+  const addOwner = await fetch('http://127.0.0.1:8123/mcp', {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({
+      jsonrpc: '2.0', id: 9, method: 'tools/call',
+      params: { name: 'update_global_settings', arguments: { section: 'owners', action: 'add', name: 'mcp-bot' } },
+    }),
+  });
+  expect(addOwner.ok).toBe(true);
+
+  await createProject(page, 'MCP Erscheint');
+  const boardUrl = page.url();
+  await page.goto('/');
+  const mcpKey = await page.locator('[data-testid^="project-card-"]').first().locator('.project-key').innerText();
+  await page.goto(boardUrl);
 
   const call = await fetch('http://127.0.0.1:8123/mcp', {
     method: 'POST',
