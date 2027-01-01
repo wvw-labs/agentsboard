@@ -789,3 +789,54 @@ Test
 		t.Fatalf("dialect 2: %+v", c)
 	}
 }
+
+// AB-03: Keys mit Ziffern (AB2, TAPLIS2, A1) überleben Export+Re-Import.
+func TestImportKeyWithDigits(t *testing.T) {
+	s, ctx := newSvc(t)
+	p, err := s.CreateProjectKeyed(ctx, "AB Projekt", "AB2", "Beschreibung")
+	if err != nil {
+		t.Fatal(err)
+	}
+	due := time.Date(2027, 3, 4, 0, 0, 0, 0, time.UTC)
+	if _, err := s.CreateTask(ctx, p.Key, "Task eins", "Resultat", "alice", 0, 0, 0, &due, "Offen"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CreateTask(ctx, p.Key, "Task zwei", "", "bob", 0, 0, 0, nil, "Backlog"); err != nil {
+		t.Fatal(err)
+	}
+	before, _ := s.GetBoard(ctx, p.Key)
+	md, err := s.ExportMarkdown(ctx, p.Key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(md, "AB2-1") {
+		t.Fatalf("export ohne AB2-Keys: %s", md)
+	}
+	res, err := s.ImportMarkdown(ctx, p.Key, md)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Created != 0 || res.Updated != 2 {
+		t.Fatalf("re-import: %+v", res)
+	}
+	after, _ := s.GetBoard(ctx, p.Key)
+	if len(after.Tasks) != len(before.Tasks) {
+		t.Fatalf("taskzahl: %d != %d", len(after.Tasks), len(before.Tasks))
+	}
+	for i := range before.Tasks {
+		a, b := before.Tasks[i], after.Tasks[i]
+		if a.Key != b.Key || a.Description != b.Description || a.Owner != b.Owner || a.Result != b.Result || a.LaneName != b.LaneName {
+			t.Fatalf("task %d nicht identisch: %+v vs %+v", i, a, b)
+		}
+		if (a.DueDate == nil) != (b.DueDate == nil) || (a.DueDate != nil && !a.DueDate.Equal(*b.DueDate)) {
+			t.Fatalf("task %d due nicht identisch", i)
+		}
+	}
+	// CreateProjectKeyed validiert den Key
+	if _, err := s.CreateProjectKeyed(ctx, "Bad", "99", ""); err == nil {
+		t.Fatal("key 99 sollte abgelehnt werden")
+	}
+	if _, err := s.CreateProjectKeyed(ctx, "Bad", "TOOLONGKEY", ""); err == nil {
+		t.Fatal("key TOOLONGKEY sollte abgelehnt werden")
+	}
+}

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 
@@ -210,8 +211,18 @@ func (s *Service) CreateProject(ctx context.Context, name, description string) (
 // CreateProjectKeyed legt ein Projekt mit festem Key an (für Importe,
 // bei denen der Ref-Name der Key werden soll).
 func (s *Service) CreateProjectKeyed(ctx context.Context, name, key, description string) (*Project, error) {
+	k := strings.TrimSpace(key)
+	if !projectKeyPattern.MatchString(k) || strings.Trim(k, "0123456789") == "" {
+		// Rein numerische Keys (z.B. "99") sind mit Task-IDs nicht zu
+		// unterscheiden (findProject interpretiert Ziffern als ID).
+		return nil, vErr("Projekt-Key %q ungültig: 2–6 Zeichen aus A–Z und 0–9, mindestens ein Buchstabe.", key)
+	}
 	return s.createProject(ctx, name, key, description)
 }
+
+// projectKeyPattern: Keys aus Großbuchstaben und Ziffern (deriveKey erzeugt
+// auch Keys wie AB2 oder A1), 2–6 Zeichen.
+var projectKeyPattern = regexp.MustCompile(`^[A-Z0-9]{2,6}$`)
 
 func (s *Service) createProject(ctx context.Context, name, keyOverride, description string) (*Project, error) {
 	name = strings.TrimSpace(name)

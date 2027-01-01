@@ -53,7 +53,7 @@ func laneForMarker(m string) (string, bool) {
 }
 
 var mdTaskLine = regexp.MustCompile(`^- \[(.)\] (.*)$`)
-var mdKey = regexp.MustCompile(`^[A-Z]+-\d+`)
+var mdKey = regexp.MustCompile(`^[A-Z0-9]+-\d+$`)
 var mdDue = regexp.MustCompile(`\b(\d{4}-\d{2}-\d{2})\b`)
 var mdOwner = regexp.MustCompile(`@([a-z0-9_-]+)`)
 var mdMetaColon = regexp.MustCompile(`^([a-z0-9_-]+(?:/[a-z0-9_-]+)+):(.*)$`)
