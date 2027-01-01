@@ -2,10 +2,12 @@
 // The active language is a global setting ("de" or "en", default "de").
 package i18n
 
+import "strings"
+
 // T returns the translation for key in the given language.
 // Unknown languages fall back to German; unknown keys return the key itself.
 func T(lang, key string) string {
-	m := messages[lang]
+	m := messages[Normalize(lang)]
 	if m == nil {
 		m = messages["de"]
 	}
@@ -19,8 +21,9 @@ func T(lang, key string) string {
 }
 
 // Normalize maps any input to a supported language code ("de" or "en").
+// Groß-/Kleinschreibung und Leerzeichen werden ignoriert.
 func Normalize(lang string) string {
-	switch lang {
+	switch strings.ToLower(strings.TrimSpace(lang)) {
 	case "en":
 		return "en"
 	default:
@@ -44,7 +47,6 @@ var messages = map[string]map[string]string{
 		"dash.modeActive":   "Laufende Projekte",
 		"dash.modeArchived": "Archivierte Projekte",
 		"dash.modeAll":      "Alle Projekte",
-		"dash.showArchived": "archivierte anzeigen",
 		"dash.noProjects":   "Noch keine Projekte. Lege eines an!",
 		"dash.tasks":        "Tasks",
 		"dash.open":         "offen",
@@ -63,6 +65,7 @@ var messages = map[string]map[string]string{
 		"settings.export":        "Export (Markdown)",
 		"dialog.create":          "Anlegen",
 		// Board
+		"board.changeStatus": "Status wechseln",
 		"filter.owner":       "Agent",
 		"filter.ownerNone":   "ohne",
 		"filter.label":       "Label",
@@ -70,21 +73,17 @@ var messages = map[string]map[string]string{
 		"filter.priority":    "Priorität",
 		"filter.status":      "Status",
 		"filter.text":        "Text",
-		"filter.all":         "alle",
 		"filter.open":        "offen",
 		"filter.done":        "erledigt",
-		"filter.overdueOnly": "nur überfällig",
-		"filter.apply":       "Filtern",
 		"filter.reset":       "Zurücksetzen",
 		"board.addTask":      "Task",
 		"board.settings":     "Einstellungen",
-		"card.result":        "Resultat",
 		// Task modal
 		"modal.new":           "Neuer Task",
 		"modal.edit":          "Task bearbeiten",
 		"modal.description":   "Beschreibung",
 		"modal.chars":         "Zeichen",
-		"modal.owner":         "Owner",
+		"modal.owner":         "Agent",
 		"modal.lane":          "Lane (Status)",
 		"modal.label":         "Label",
 		"modal.module":        "Modul",
@@ -99,16 +98,12 @@ var messages = map[string]map[string]string{
 		"settings.title":              "Einstellungen",
 		"settings.back":               "Zurück zum Board",
 		"settings.project":            "Projekt",
-		"settings.owners":             "Owner für dieses Projekt",
 		"settings.labels":             "Labels",
 		"settings.modules":            "Module",
 		"settings.priorities":         "Prioritäten",
-		"settings.save":               "Speichern",
 		"settings.add":                "Hinzufügen",
 		"settings.remove":             "Entfernen",
-		"settings.delete":             "Löschen",
-		"settings.done":               "erledigt",
-		"settings.noOwners":           "Noch keine Owner.",
+		"settings.noOwners":           "Noch keine Agenten.",
 		"settings.newOwner":           "Neuer Agentenname",
 		"settings.newLabel":           "Neues Label",
 		"settings.newModule":          "Neues Modul",
@@ -124,7 +119,6 @@ var messages = map[string]map[string]string{
 		"settings.deleteOwnerConfirm": "Entfernen & übertragen",
 		"settings.agents":             "Agents",
 		"filter.due":                  "Fälligkeit",
-		"filter.dueAny":               "Jederzeit",
 		"filter.dueToday":             "Heute",
 		"filter.dueTomorrow":          "Morgen",
 		"filter.dueDayAfter":          "Übermorgen",
@@ -133,13 +127,8 @@ var messages = map[string]map[string]string{
 		"filter.dueOverdue":           "Überfällig",
 		"filter.clear":                "Suche löschen",
 		"board.laneFocus":             "Lane auf volle Breite",
-		"settings.globalOwners":       "Owner (global)",
-		"settings.globalTitle":        "Globale Einstellungen",
 		"settings.language":           "Sprache",
-		"settings.languageDe":         "Deutsch",
-		"settings.languageEn":         "English",
 		"settings.up":                 "Nach oben",
-		"settings.down":               "Nach unten",
 		"settings.deleteProject":      "Projekt löschen",
 		"settings.danger":             "Gefahrenzone",
 		"settings.dangerHint":         "Löscht das Projekt mit allen Lanes, Labels, Modulen, Prioritäten und Tasks.",
@@ -162,19 +151,25 @@ var messages = map[string]map[string]string{
 		"dash.modeActive":   "Active projects",
 		"dash.modeArchived": "Archived projects",
 		"dash.modeAll":      "All projects",
-		"dash.showArchived": "show archived",
 		"dash.noProjects":   "No projects yet. Create one!",
 		"dash.tasks":        "tasks",
 		"dash.open":         "open",
 		"dash.overdue":      "overdue",
 		"dash.progress":     "progress",
 		// Project dialog
-		"dialog.projectTitle": "New Project",
-		"dialog.name":         "Name",
-		"dialog.description":  "Description",
-		"dialog.cancel":       "Cancel",
-		"dialog.create":       "Create",
+		"dialog.projectTitle":    "New Project",
+		"dialog.name":            "Name",
+		"dialog.description":     "Description",
+		"dialog.cancel":          "Cancel",
+		"dialog.create":          "Create",
+		"dialog.importFile":      "Import Markdown file (optional)",
+		"dialog.importOverwrite": "Overwrite existing data",
+		"dialog.importNew":       "Create new project",
+		"dialog.importMode":      "If project already exists",
+		"dialog.needNameOrFile":  "Please enter a project name or import a Markdown file.",
+		"settings.export":        "Export (Markdown)",
 		// Board
+		"board.changeStatus": "Change status",
 		"filter.owner":       "Agent",
 		"filter.ownerNone":   "none",
 		"filter.label":       "Label",
@@ -182,21 +177,17 @@ var messages = map[string]map[string]string{
 		"filter.priority":    "Priority",
 		"filter.status":      "Status",
 		"filter.text":        "Text",
-		"filter.all":         "all",
 		"filter.open":        "open",
 		"filter.done":        "done",
-		"filter.overdueOnly": "only overdue",
-		"filter.apply":       "Filter",
 		"filter.reset":       "Reset",
 		"board.addTask":      "Task",
 		"board.settings":     "Settings",
-		"card.result":        "Result",
 		// Task modal
 		"modal.new":           "New Task",
 		"modal.edit":          "Edit Task",
 		"modal.description":   "Description",
 		"modal.chars":         "chars",
-		"modal.owner":         "Owner",
+		"modal.owner":         "Agent",
 		"modal.lane":          "Lane (Status)",
 		"modal.label":         "Label",
 		"modal.module":        "Module",
@@ -211,16 +202,12 @@ var messages = map[string]map[string]string{
 		"settings.title":              "Settings",
 		"settings.back":               "Back to board",
 		"settings.project":            "Project",
-		"settings.owners":             "Owners for this project",
 		"settings.labels":             "Labels",
 		"settings.modules":            "Modules",
 		"settings.priorities":         "Priorities",
-		"settings.save":               "Save",
 		"settings.add":                "Add",
 		"settings.remove":             "Remove",
-		"settings.delete":             "Delete",
-		"settings.done":               "done",
-		"settings.noOwners":           "No owners yet.",
+		"settings.noOwners":           "No agents yet.",
 		"settings.newOwner":           "New agent name",
 		"settings.newLabel":           "New label",
 		"settings.newModule":          "New module",
@@ -236,7 +223,6 @@ var messages = map[string]map[string]string{
 		"settings.deleteOwnerConfirm": "Remove & transfer",
 		"settings.agents":             "Agents",
 		"filter.due":                  "Due",
-		"filter.dueAny":               "Any time",
 		"filter.dueToday":             "Today",
 		"filter.dueTomorrow":          "Tomorrow",
 		"filter.dueDayAfter":          "Day after",
@@ -245,13 +231,8 @@ var messages = map[string]map[string]string{
 		"filter.dueOverdue":           "Overdue",
 		"filter.clear":                "Clear search",
 		"board.laneFocus":             "Lane to full width",
-		"settings.globalOwners":       "Owners (global)",
-		"settings.globalTitle":        "Global Settings",
 		"settings.language":           "Language",
-		"settings.languageDe":         "Deutsch",
-		"settings.languageEn":         "English",
 		"settings.up":                 "Move up",
-		"settings.down":               "Move down",
 		"settings.deleteProject":      "Delete project",
 		"settings.danger":             "Danger zone",
 		"settings.dangerHint":         "Deletes the project with all lanes, labels, modules, priorities and tasks.",

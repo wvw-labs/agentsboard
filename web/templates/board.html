@@ -77,7 +77,7 @@
         <ul class="card-subs">
           {{range $i, $s := .}}
           <li><button type="button" class="sub-toggle" data-testid="task-sub-{{$task.ID}}-{{$i}}"
-                  onclick="cycleSubtask({{$task.ID}}, {{$i}})" title="Status wechseln">[{{$s.Marker}}]</button> {{$s.Text}}</li>
+                  onclick="cycleSubtask({{$task.ID}}, {{$i}})" title="{{i18n $.Lang "board.changeStatus"}}">[{{$s.Marker}}]</button> {{$s.Text}}</li>
           {{end}}
         </ul>
         {{end}}

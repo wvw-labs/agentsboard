@@ -2,6 +2,37 @@
 (function () {
   "use strict";
 
+  // --- Minimal-i18n fuer JS-Strings: Sprache aus <html lang> lesen ---
+  var STRINGS = {
+    de: {
+      errorPrefix: "Fehler ",
+      moveFailed: "Verschieben fehlgeschlagen: ",
+      networkErrorMove: "Netzwerkfehler beim Verschieben.",
+      urlCopied: "URL kopiert: ",
+      stepSaveFailed: "Schritt konnte nicht gespeichert werden.",
+      networkErrorStep: "Netzwerkfehler beim Speichern des Schritts.",
+      edit: "Bearbeiten",
+      changeStatus: "Status wechseln",
+      result: "Resultat",
+    },
+    en: {
+      errorPrefix: "Error ",
+      moveFailed: "Move failed: ",
+      networkErrorMove: "Network error while moving.",
+      urlCopied: "URL copied: ",
+      stepSaveFailed: "Could not save the step.",
+      networkErrorStep: "Network error while saving the step.",
+      edit: "Edit",
+      changeStatus: "Change status",
+      result: "Result",
+    },
+  };
+  function tr(key) {
+    var lang = document.documentElement && document.documentElement.lang === "en" ? "en" : "de";
+    return STRINGS[lang][key] || STRINGS.de[key];
+  }
+  window.tr = tr; // auch außerhalb des IIFE nutzbar (copyAgentURL & Co.)
+
   // --- Theme ---
   var root = document.documentElement;
   var toggle = document.getElementById("theme-toggle");
@@ -23,7 +54,7 @@
   document.body.addEventListener("htmx:responseError", function (evt) {
     var xhr = (evt.detail && evt.detail.xhr) || {};
     var txt = (xhr.responseText || "").trim().split("\n")[0].slice(0, 200);
-    showToast("Fehler " + (xhr.status || "?") + (txt ? ": " + txt : ""));
+    showToast(tr("errorPrefix") + (xhr.status || "?") + (txt ? ": " + txt : ""));
   });
 
   // --- Subtask-Schritte: Klick zyklert den Status durch die fixen
@@ -56,9 +87,9 @@
         return fetch("/projects/" + pid + "/tasks/" + taskId, { method: "POST", body: fd });
       })
       .then(function (r) {
-        if (r && !r.ok) showToast("Schritt konnte nicht gespeichert werden.");
+        if (r && !r.ok) showToast(tr("stepSaveFailed"));
       })
-      .catch(function () { showToast("Netzwerkfehler beim Speichern des Schritts."); });
+      .catch(function () { showToast(tr("networkErrorStep")); });
   };
 
   // --- Toast ---
@@ -117,12 +148,12 @@
           }).then(function (res) {
             if (!res.ok) {
               return res.text().then(function (msg) {
-                showToast("Verschieben fehlgeschlagen: " + msg.trim());
+                showToast(tr("moveFailed") + msg.trim());
                 location.reload();
               });
             }
           }).catch(function () {
-            showToast("Netzwerkfehler beim Verschieben.");
+            showToast(tr("networkErrorMove"));
             location.reload();
           });
         }
@@ -203,7 +234,7 @@
   // Karte aus dem JSON-Stand neu bauen (gleiche Struktur wie board.html).
   function renderCardInner(card, t, pid) {
     var html = '<button class="card-edit" type="button" data-testid="task-edit-' + t.id +
-      '" title="Bearbeiten" onclick="openTaskDialog(' + pid + ', 0, ' + t.id +
+      '" title="' + tr('edit') + '" onclick="openTaskDialog(' + pid + ', 0, ' + t.id +
       ')"><span class="btn-icon" aria-hidden="true">✏️</span></button>';
     html += '<div class="card-top"><span class="card-key">' + escHtml(t.key) + '</span>';
     if (t.label_id) {
@@ -224,7 +255,7 @@
       html += '<ul class="card-subs">';
       subs.forEach(function (s) {
         html += '<li><button type="button" class="sub-toggle" data-testid="task-sub-' + t.id + '-' + s.idx +
-          '" onclick="cycleSubtask(' + t.id + ', ' + s.idx + ')" title="Status wechseln">[' + escHtml(s.marker) + ']</button> ' +
+          '" onclick="cycleSubtask(' + t.id + ', ' + s.idx + ')" title="' + tr('changeStatus') + '">[' + escHtml(s.marker) + ']</button> ' +
           escHtml(s.text) + '</li>';
       });
       html += '</ul>';
@@ -234,7 +265,7 @@
       html += '<span class="owner" data-testid="task-owner-' + t.id + '">' + escHtml(t.owner) + '</span>';
     }
     if (t.result) {
-      html += '<span class="result-indicator" title="Resultat" data-testid="task-result-' + t.id + '">📄</span>';
+      html += '<span class="result-indicator" title="' + tr('result') + '" data-testid="task-result-' + t.id + '">📄</span>';
     }
     if (t.module_id) {
       html += '<span class="module-tag">' + escHtml(t.module_name) + '</span>';
@@ -360,7 +391,7 @@ function switchLanguage(lang) {
 // --- Agent-URL in Clipboard kopieren ---
 function copyAgentURL(name) {
   var url = location.origin + "/mcp?agent=" + encodeURIComponent(name);
-  function done() { showToast("URL kopiert: " + url); }
+  function done() { showToast(tr("urlCopied") + url); }
   if (navigator.clipboard && window.isSecureContext) {
     navigator.clipboard.writeText(url).then(done, fallback);
   } else {
