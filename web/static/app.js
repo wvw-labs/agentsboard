@@ -42,11 +42,17 @@
     if (stored) return stored;
     return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
   }
+  var themeIcon = document.getElementById("theme-icon");
+  function setThemeIcon(theme) {
+    if (themeIcon) themeIcon.textContent = theme === "dark" ? "☀️" : "🌙";
+  }
   if (toggle) {
+    setThemeIcon(currentTheme());
     toggle.addEventListener("click", function () {
       var next = currentTheme() === "dark" ? "light" : "dark";
       root.setAttribute("data-theme", next);
       try { localStorage.setItem("ab-theme", next); } catch (e) {}
+      setThemeIcon(next);
     });
   }
 

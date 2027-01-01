@@ -12,7 +12,6 @@ können.
 
 ![Einstellungen](docs/screenshots/settings.png)
 
-
 ## Warum AgentsBoard?
 
 **Das Kanban-Board, das für Agenten gebaut wurde — und für Menschen, die

@@ -21,7 +21,7 @@
       <option value="de" {{if eq .Lang "de"}}selected{{end}}>DE</option>
       <option value="en" {{if eq .Lang "en"}}selected{{end}}>EN</option>
     </select>
-    <button id="theme-toggle" class="btn ghost icon-only" type="button" aria-label="{{i18n .Lang "theme.toggle"}}" data-testid="theme-toggle"><span class="btn-icon" aria-hidden="true">🌓</span></button>
+    <button id="theme-toggle" class="btn ghost icon-only" type="button" aria-label="{{i18n .Lang "theme.toggle"}}" data-testid="theme-toggle"><span class="btn-icon" id="theme-icon" aria-hidden="true">🌙</span></button>
   </span>
 </header>
 <main class="main">

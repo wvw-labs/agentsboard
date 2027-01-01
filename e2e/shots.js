@@ -8,7 +8,8 @@ const { chromium } = require('playwright');
   });
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 });
   const page = await ctx.newPage();
-  const base = 'http://127.0.0.1:8125';
+  await page.addInitScript(() => { try { localStorage.setItem('ab-theme', 'dark'); } catch (e) {} });
+  const base = process.env.SHOTS_BASE || 'http://127.0.0.1:8125';
   const out = (p) => '../docs/screenshots/' + p;
 
   // Dashboard DE
@@ -23,6 +24,7 @@ const { chromium } = require('playwright');
   await page.waitForLoadState('domcontentloaded');
   await page.screenshot({ path: out('board.png') });
   console.log('board.png ok');
+
 
   // Task-Modal: erste Karte (Edit-Button aussperren)
   const card = page.locator('[data-testid^="task-edit-"]').first();
