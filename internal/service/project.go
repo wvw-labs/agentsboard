@@ -32,6 +32,7 @@ func (s *Service) ListProjects(ctx context.Context, sort, archivedMode string) (
 	}
 	rows, err := s.db.SQLDB().QueryContext(ctx, fmt.Sprintf(`
 		SELECT p.id, p.key, p.name, p.description, p.next_task_number, p.created_at,
+			p.archived, p.last_activity,
 			COUNT(t.id),
 			COALESCE(SUM(CASE WHEN l.is_done = 1 THEN 1 ELSE 0 END), 0),
 			COALESCE(SUM(CASE WHEN l.name = 'Backlog' THEN 1 ELSE 0 END), 0),
@@ -50,12 +51,15 @@ func (s *Service) ListProjects(ctx context.Context, sort, archivedMode string) (
 	now := time.Now()
 	for rows.Next() {
 		var p Project
-		var createdAt string
+		var createdAt, lastActivity string
+		var archived int
 		var done, backlog int
 		if err := rows.Scan(&p.ID, &p.Key, &p.Name, &p.Description, &p.NextTaskNumber, &createdAt,
+			&archived, &lastActivity,
 			&p.TotalTasks, &done, &backlog, &p.OverdueTasks); err != nil {
 			return nil, err
 		}
+		p.Archived = archived != 0
 		p.DoneTasks = done
 		p.OpenTasks = p.TotalTasks - p.DoneTasks - backlog
 		if p.TotalTasks > 0 {
@@ -63,6 +67,13 @@ func (s *Service) ListProjects(ctx context.Context, sort, archivedMode string) (
 		}
 		if p.CreatedAt, err = parseTime(createdAt); err != nil {
 			return nil, err
+		}
+		if lastActivity != "" {
+			if p.LastActivity, err = parseTime(lastActivity); err != nil {
+				return nil, err
+			}
+		} else {
+			p.LastActivity = p.CreatedAt
 		}
 		_ = now
 		out = append(out, p)

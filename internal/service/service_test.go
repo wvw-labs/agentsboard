@@ -1191,3 +1191,32 @@ func TestDefaultOwnersDeletable(t *testing.T) {
 		}
 	}
 }
+
+// AB-13: ListProjects und GetProject kennen archived/last_activity.
+func TestListProjectsArchived(t *testing.T) {
+	s, ctx := newSvc(t)
+	p := mustCreate(t, s, ctx, "Archive Check")
+	if err := s.ArchiveProject(ctx, p.Key, true); err != nil {
+		t.Fatal(err)
+	}
+	projects, err := s.ListProjects(ctx, "created", "all")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(projects) != 1 {
+		t.Fatalf("projekte: %+v", projects)
+	}
+	if !projects[0].Archived {
+		t.Fatalf("archived = false, erwartet true: %+v", projects[0])
+	}
+	if projects[0].LastActivity.IsZero() {
+		t.Fatal("last_activity leer")
+	}
+	got, err := s.GetProject(ctx, p.Key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.Archived {
+		t.Fatalf("GetProject: archived = false")
+	}
+}
