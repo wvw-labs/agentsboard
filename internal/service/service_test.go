@@ -1130,3 +1130,39 @@ func TestImportAtomicAndClearsFields(t *testing.T) {
 		t.Fatalf("unknown: %+v", res)
 	}
 }
+
+// AB-11/AB-23: ReassignOwner auf Agenten mit Bindestrich, atomar, Ziel
+// muss bekannter Owner sein.
+func TestReassignOwnerDashName(t *testing.T) {
+	s, ctx := newSvc(t)
+	g, _ := s.GetGlobalSettings(ctx)
+	g.Owners = append(g.Owners, "qa-bot")
+	if err := s.SetGlobalSettings(ctx, g); err != nil {
+		t.Fatal(err)
+	}
+	p := mustCreate(t, s, ctx, "Reassign Bot")
+	t1, err := s.CreateTask(ctx, p.Key, "Eins", "", "alice", 0, 0, 0, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t2, err := s.CreateTask(ctx, p.Key, "Zwei", "", "alice", 0, 0, 0, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ReassignOwner(ctx, "alice", "qa-bot", p.Key); err != nil {
+		t.Fatal(err)
+	}
+	got1, _ := s.GetTask(ctx, t1.Key)
+	got2, _ := s.GetTask(ctx, t2.Key)
+	if got1.Owner != "qa-bot" || got2.Owner != "qa-bot" {
+		t.Fatalf("owner: %q %q", got1.Owner, got2.Owner)
+	}
+	// Unbekanntes Ziel
+	if err := s.ReassignOwner(ctx, "qa-bot", "niemand", p.Key); err == nil {
+		t.Fatal("unbekanntes Ziel sollte scheitern")
+	}
+	got1, _ = s.GetTask(ctx, t1.Key)
+	if got1.Owner != "qa-bot" {
+		t.Fatalf("owner nach Fehlschlag verändert: %q", got1.Owner)
+	}
+}

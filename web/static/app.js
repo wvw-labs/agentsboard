@@ -231,8 +231,10 @@ function openOwnerDelete(scope, name) {
   var re = document.getElementById("od-reassign");
   re.innerHTML = "";
   var names = [];
+  // Namen aus data-owner lesen — NICHT aus dem testid-Suffix, sonst wird
+  // aus "qa-bot" das Ziel "bot".
   document.querySelectorAll('[data-testid^="project-agent-row-"], [data-testid^="global-owner-row-"]').forEach(function (li) {
-    var n = li.getAttribute("data-testid").split("-").pop();
+    var n = li.getAttribute("data-owner");
     if (n && n !== name) names.push(n);
   });
   names.forEach(function (n) {

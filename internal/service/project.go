@@ -997,16 +997,58 @@ func (s *Service) CountProjects(ctx context.Context) (int, error) {
 }
 
 // ReassignOwner überträgt alle Tasks eines Owners auf einen anderen
-// (projectRef leer = alle Projekte).
+// (projectRef leer = alle Projekte). Das Ziel muss ein bekannter Owner
+// sein; das Update läuft als einzelnes SQL-Statement in einer Transaktion.
 func (s *Service) ReassignOwner(ctx context.Context, from, to, projectRef string) error {
-	tasks, err := s.SearchTasks(ctx, TaskFilter{Owner: from, ProjectRef: projectRef})
-	if err != nil {
+	if err := ValidateOwner(to); err != nil {
 		return err
 	}
-	for _, t := range tasks {
-		if _, err := s.UpdateTask(ctx, t.Key, TaskUpdate{Owner: &to}); err != nil {
+	return s.db.Tx(ctx, func(tx db.TxIface) error {
+		// Ziel muss ein bekannter Owner sein (global oder im Projekt).
+		known := false
+		if g, err := getGlobalTx(ctx, tx); err == nil {
+			known = containsStr(g.Owners, to)
+		}
+		if !known && projectRef != "" {
+			p, err := findProject(ctx, tx, projectRef)
+			if err != nil {
+				return err
+			}
+			rows, err := tx.QueryContext(ctx, `SELECT owner FROM project_owners WHERE project_id = ?`, p.ID)
+			if err != nil {
+				return err
+			}
+			var po []string
+			for rows.Next() {
+				var o string
+				if err := rows.Scan(&o); err != nil {
+					rows.Close()
+					return err
+				}
+				po = append(po, o)
+			}
+			rows.Close()
+			if err := rows.Err(); err != nil {
+				return err
+			}
+			known = containsStr(po, to)
+		}
+		if !known {
+			return vErr("Ziel-Agent %q ist nicht bekannt — bitte erst als Owner anlegen.", to)
+		}
+		query := `UPDATE tasks SET owner = ?, updated_at = ? WHERE owner = ?`
+		args := []any{to, fmtTime(time.Now()), from}
+		if projectRef != "" {
+			p, err := findProject(ctx, tx, projectRef)
+			if err != nil {
+				return err
+			}
+			query += ` AND project_id = ?`
+			args = append(args, p.ID)
+		}
+		if _, err := tx.ExecContext(ctx, query, args...); err != nil {
 			return err
 		}
-	}
-	return nil
+		return nil
+	})
 }

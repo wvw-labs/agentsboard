@@ -27,7 +27,7 @@
   <ul class="meta-list slim">
     {{range .GlobalOwners}}
     {{if index $.ProjectOwnerMap .}}
-    <li data-testid="project-agent-row-{{.}}">
+    <li data-testid="project-agent-row-{{.}}" data-owner="{{.}}">
       <span class="owner-chip">{{.}}</span>
       <span class="row-actions">
         <button type="button" class="btn small ghost" onclick="copyAgentURL('{{.}}')" title="{{i18n $.Lang "settings.copyURL"}}"><span class="btn-icon" aria-hidden="true">📋</span></button>

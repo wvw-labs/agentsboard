@@ -12,7 +12,7 @@ export default defineConfig({
     viewport: { width: 1280, height: 800 },
     // Auf Alpine/musl: Alpine-Chromium via executablePath (siehe verify.sh)
     executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE || undefined,
-    launchOptions: { args: ['--no-sandbox', '--disable-gpu'] },
+    launchOptions: { args: ['--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage'] },
   },
   webServer: {
     // App mit temporärer DB und fester Zeitzone starten

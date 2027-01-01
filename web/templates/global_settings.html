@@ -4,7 +4,7 @@
   <div class="owners-left">
   <ul class="meta-list">
     {{range .Global.Owners}}
-    <li data-testid="global-owner-row-{{.}}">
+    <li data-testid="global-owner-row-{{.}}" data-owner="{{.}}">
       <span class="owner-chip">{{.}}</span>
       <span class="row-actions">
         <button type="button" class="btn small ghost" data-testid="global-owner-copy-{{.}}"

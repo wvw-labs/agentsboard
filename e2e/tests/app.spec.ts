@@ -470,3 +470,31 @@ test('Dashboard: Sortierung und Archivierung', async ({ cleanPage: page }) => {
   await page.getByTestId('dashboard-archived-mode').selectOption('archived');
   await expect(page.getByTestId(`project-card-${firstId}`)).toBeVisible();
 });
+
+test('Umhängen auf Agenten mit Bindestrich (qa-bot)', async ({ cleanPage: page }) => {
+  // qa-bot als globalen Agenten anlegen
+  await page.goto('/settings');
+  await page.getByTestId('global-owner-new').fill('qa-bot');
+  await page.getByTestId('global-owner-add').click();
+  await expect(page.getByTestId('global-owner-row-qa-bot')).toBeVisible();
+
+  await createProject(page, 'Reassign Bot');
+  // Task mit Owner alice
+  await page.locator('[data-testid^="lane-add-"]').first().click();
+  await page.getByTestId('task-description').fill('Bot Task');
+  await page.getByTestId('task-owner').selectOption('alice');
+  await page.getByTestId('task-save').click();
+  await expect(page.locator('.card', { hasText: 'Bot Task' })).toBeVisible();
+
+  // alice im Projekt entfernen und auf qa-bot umhängen
+  await page.getByTestId('open-settings').click();
+  await page.getByTestId('project-agent-delete-alice').click();
+  await expect(page.getByTestId('owner-delete-dialog')).toBeVisible();
+  await page.getByTestId('od-reassign').selectOption('qa-bot');
+  await page.getByTestId('od-confirm').click();
+  // htmx refresh lädt die Settings-Seite neu; alice ist nicht mehr gelistet
+  await expect(page.getByTestId('project-agent-row-alice')).toHaveCount(0);
+
+  await page.goto(page.url().replace(/\/settings$/, ''));
+  await expect(page.locator('.card', { hasText: 'Bot Task' }).locator('.owner')).toHaveText('qa-bot');
+});
