@@ -133,15 +133,15 @@ func TestDashboardAndProjectFlow(t *testing.T) {
 		t.Fatal("task nicht im board")
 	}
 
-	// Task mit 256 Zeichen -> 422 + Fehler im Modal, Eingaben erhalten
+	// Task mit 1025 Zeichen -> Fehler im Modal, Eingaben erhalten (Limit 1024)
 	res = do(t, ts, "POST", "/projects/1/tasks", url.Values{
-		"lane_id": {"1"}, "description": {strings.Repeat("x", 256)},
+		"lane_id": {"1"}, "description": {strings.Repeat("x", 1025)},
 	}, nil)
 	if res.StatusCode != 200 {
-		t.Fatalf("256 zeichen: %d", res.StatusCode)
+		t.Fatalf("1025 zeichen: %d", res.StatusCode)
 	}
 	body = mustBody(t, res)
-	if !strings.Contains(body, "task-form-error") || !strings.Contains(body, strings.Repeat("x", 256)) {
+	if !strings.Contains(body, "task-form-error") || !strings.Contains(body, strings.Repeat("x", 1025)) {
 		t.Fatal("fehler nicht im modal / eingaben nicht erhalten")
 	}
 

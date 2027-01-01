@@ -594,6 +594,9 @@ func (s *Service) CreateTask(ctx context.Context, projectRef, description, resul
 	if _, err := validateDescription(description); err != nil {
 		return nil, err
 	}
+	if _, err := validateResult(result); err != nil {
+		return nil, err
+	}
 	if err := ValidateOwner(owner); err != nil {
 		return nil, err
 	}
@@ -613,6 +616,10 @@ func (s *Service) CreateTask(ctx context.Context, projectRef, description, resul
 // (für atomare Importe).
 func (s *Service) createTaskTx(ctx context.Context, tx db.TxIface, projectRef, description, result, owner string, labelID, moduleID, priorityID int64, dueDate *time.Time, laneRef string) (*Task, error) {
 	desc, err := validateDescription(description)
+	if err != nil {
+		return nil, err
+	}
+	result, err = validateResult(result)
 	if err != nil {
 		return nil, err
 	}
@@ -768,7 +775,10 @@ func (s *Service) updateTaskTx(ctx context.Context, tx db.TxIface, ref string, u
 		}
 	}
 	if u.Result != nil {
-		result = strings.TrimSpace(*u.Result)
+		result, err = validateResult(*u.Result)
+		if err != nil {
+			return nil, err
+		}
 	}
 	if u.Owner != nil {
 		owner = strings.TrimSpace(*u.Owner)

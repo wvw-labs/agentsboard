@@ -216,9 +216,9 @@ func validateMetaName(name string) error {
 	return nil
 }
 
-// validateDescription trims and enforces the 1–255 rune rule for the title
+// validateDescription trims and enforces the 1–1024 rune rule for the title
 // (first line). Additional lines are subtask steps ('- [marker] text'),
-// each ≤255 runes; total ≤10000 runes.
+// each ≤1024 runes; total ≤10000 runes.
 // § und : sind erlaubt (Beschreibung ist der letzte Slot und darf beides
 // enthalten).
 func validateDescription(desc string) (string, error) {
@@ -227,10 +227,10 @@ func validateDescription(desc string) (string, error) {
 	title := strings.TrimSpace(lines[0])
 	n := len([]rune(title))
 	if n < 1 {
-		return "", vErr("Beschreibung ist Pflicht (1–255 Zeichen).")
+		return "", vErr("Beschreibung ist Pflicht (1–1024 Zeichen).")
 	}
-	if n > 255 {
-		return "", vErr("Beschreibung (Titelzeile) hat %d Zeichen, maximal sind 255 erlaubt.", n)
+	if n > 1024 {
+		return "", vErr("Beschreibung (Titelzeile) hat %d Zeichen, maximal sind 1024 erlaubt.", n)
 	}
 	out := []string{title}
 	total := n
@@ -240,8 +240,8 @@ func validateDescription(desc string) (string, error) {
 			continue
 		}
 		ln := len([]rune(l))
-		if ln > 255 {
-			return "", vErr("Schritt %q hat %d Zeichen, maximal sind 255 erlaubt.", l, ln)
+		if ln > 1024 {
+			return "", vErr("Schritt %q hat %d Zeichen, maximal sind 1024 erlaubt.", l, ln)
 		}
 		total += ln + 1
 		if total > 10000 {
@@ -250,6 +250,15 @@ func validateDescription(desc string) (string, error) {
 		out = append(out, l)
 	}
 	return strings.Join(out, "\n"), nil
+}
+
+// validateResult trimmed and enforces the ≤1024 rune rule.
+func validateResult(result string) (string, error) {
+	result = strings.TrimSpace(result)
+	if n := len([]rune(result)); n > 1024 {
+		return "", vErr("Resultat hat %d Zeichen, maximal sind 1024 erlaubt.", n)
+	}
+	return result, nil
 }
 
 // SubTaskStep ist ein abgehakter/ offener Schritt in einer mehrzeiligen

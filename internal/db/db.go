@@ -161,7 +161,7 @@ var schema = []string{
 		number INTEGER NOT NULL,
 		lane_id INTEGER NOT NULL REFERENCES lanes(id),
 		position INTEGER NOT NULL,
-		description TEXT NOT NULL CHECK (length(description) >= 1 AND length(description) <= 255),
+		description TEXT NOT NULL CHECK (length(description) >= 1 AND length(description) <= 10000),
 		owner TEXT NOT NULL DEFAULT '',
 		result TEXT NOT NULL DEFAULT '',
 		label_id INTEGER REFERENCES labels(id) ON DELETE SET NULL,
@@ -200,5 +200,40 @@ func (d *DB) migrate(ctx context.Context) error {
 	// Fälligkeiten einmalig von RFC3339 (UTC) auf reines lokales Datum
 	// umrechnen. Idempotent: nach der Umrechnung enthält kein Wert mehr "T".
 	_, _ = d.db.ExecContext(ctx, `UPDATE tasks SET due_date = strftime('%Y-%m-%d', due_date, 'localtime') WHERE due_date LIKE '____-__-__T%'`)
+	// description-Limit 255 -> 1024 (AGENTS-27): SQLite kann CHECKs nicht
+	// ändern, bestehende DBs brauchen einen Rebuild der tasks-Tabelle.
+	// Idempotent: nur wenn die alte Constraint noch existsiert.
+	var tableSQL string
+	if err := d.db.QueryRowContext(ctx, `SELECT sql FROM sqlite_master WHERE type='table' AND name='tasks'`).Scan(&tableSQL); err == nil && (strings.Contains(tableSQL, "<= 255") || strings.Contains(tableSQL, "<= 1024")) {
+		rebuild := []string{
+			`CREATE TABLE tasks_new (
+				id INTEGER PRIMARY KEY,
+				project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+				number INTEGER NOT NULL,
+				lane_id INTEGER NOT NULL REFERENCES lanes(id),
+				position INTEGER NOT NULL,
+				description TEXT NOT NULL CHECK (length(description) >= 1 AND length(description) <= 10000),
+				owner TEXT NOT NULL DEFAULT '',
+				result TEXT NOT NULL DEFAULT '',
+				label_id INTEGER REFERENCES labels(id) ON DELETE SET NULL,
+				module_id INTEGER REFERENCES modules(id) ON DELETE SET NULL,
+				priority_id INTEGER REFERENCES priorities(id) ON DELETE SET NULL,
+				due_date TEXT,
+				created_at TEXT NOT NULL,
+				updated_at TEXT NOT NULL,
+				UNIQUE (project_id, number)
+			);`,
+			`INSERT INTO tasks_new SELECT id, project_id, number, lane_id, position, description, owner, result, label_id, module_id, priority_id, due_date, created_at, updated_at FROM tasks;`,
+			`DROP TABLE tasks;`,
+			`ALTER TABLE tasks_new RENAME TO tasks;`,
+			`CREATE INDEX IF NOT EXISTS idx_tasks_lane ON tasks(lane_id, position);`,
+			`CREATE INDEX IF NOT EXISTS idx_tasks_project ON tasks(project_id);`,
+		}
+		for _, stmt := range rebuild {
+			if _, err := d.db.ExecContext(ctx, stmt); err != nil {
+				return fmt.Errorf("db: migrate tasks rebuild: %w", err)
+			}
+		}
+	}
 	return nil
 }

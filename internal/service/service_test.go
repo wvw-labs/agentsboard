@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -42,9 +43,9 @@ func TestDescriptionLimits(t *testing.T) {
 	}{
 		{"leer", "   ", 0, true},
 		{"1 Zeichen", "x", 1, false},
-		{"255 Runes", strings.Repeat("ü", 255), 255, false},
-		{"255 mit Emoji", strings.Repeat("😀", 255), 255, false},
-		{"256 Runes", strings.Repeat("ä", 256), 256, true},
+		{"1024 Runes", strings.Repeat("ü", 1024), 1024, false},
+		{"1024 mit Emoji", strings.Repeat("😀", 1024), 1024, false},
+		{"1025 Runes", strings.Repeat("ä", 1025), 1025, true},
 		{"256 Bytes aber 200 Runes", strings.Repeat("ü", 200), 200, false},
 	}
 	for _, c := range cases {
@@ -1074,11 +1075,11 @@ func TestImportAtomicAndClearsFields(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Zeile 3 hat 300 Zeichen => Fehler => gesamte Import läuft rückgängig
+	// Zeile 3 hat 1025 Zeichen => Fehler => gesamte Import läuft rückgängig
 	md := "# Atomic Import\n\nBeschreibung\n\n## Offen\n\n" +
 		"- [ ] ATOMIC-1 § 2027-06-06 § @alice §  §  §  § Erste geändert\n" +
 		"- [ ] ATOMIC-2 §  § @bob §  §  §  § Zweite geändert\n" +
-		"- [ ] ATOMIC-3 §  § @carol §  §  §  § " + strings.Repeat("x", 300) + "\n"
+		"- [ ] ATOMIC-3 §  § @carol §  §  §  § " + strings.Repeat("x", 1025) + "\n"
 	if _, err := s.ImportMarkdown(ctx, p.Key, md); err == nil {
 		t.Fatal("Import sollte wegen Zeile 3 scheitern")
 	}
@@ -1363,3 +1364,112 @@ func TestMultilineDescriptionRoundTrip(t *testing.T) {
 
 func service_DescTitle(d string) string        { return DescTitle(d) }
 func service_DdescSubs(d string) []SubTaskStep { return DescSubs(d) }
+
+// AGENTS-27: Resultat ist auf 1024 Runes begrenzt.
+func TestResultLimit(t *testing.T) {
+	s, ctx := newSvc(t)
+	p := mustCreate(t, s, ctx, "Result Limit")
+	if _, err := s.CreateTask(ctx, p.Key, "Ok", strings.Repeat("r", 1024), "mira", 0, 0, 0, nil, ""); err != nil {
+		t.Fatalf("1024 Runes: %v", err)
+	}
+	if _, err := s.CreateTask(ctx, p.Key, "Zu lang", strings.Repeat("r", 1025), "mira", 0, 0, 0, nil, ""); err == nil {
+		t.Fatal("1025 Runes Resultat hätte fehlschlagen müssen")
+	}
+	tk, _ := s.CreateTask(ctx, p.Key, "Update", strings.Repeat("r", 1024), "mira", 0, 0, 0, nil, "")
+	big := strings.Repeat("x", 1025)
+	if _, err := s.UpdateTask(ctx, tk.Key, TaskUpdate{Result: &big}); err == nil {
+		t.Fatal("Update mit 1025 Runes Resultat hätte fehlschlagen müssen")
+	}
+}
+
+// AGENTS-27: Umfangreicher Markdown-Roundtrip mit den neuen Längen —
+// 1024-Zeichen-Titel, viele Subtasks, 1024-Zeichen-Resultat mit
+// Sperrzeichen (§, :), Leerzeilen und Markdown-internen Zeilen.
+func TestMarkdownRoundTripBigLimits(t *testing.T) {
+	s, ctx := newSvc(t)
+	p := mustCreate(t, s, ctx, "Big Limits")
+	longTitle := strings.Repeat("T", 1024)
+	subs := []string{}
+	for i := 1; i <= 8; i++ {
+		subs = append(subs, fmt.Sprintf("- [%c] Schritt %d: %s", " -+~x"[i%5], i, strings.Repeat("s", 100+i)))
+	}
+	desc := longTitle + "\n" + strings.Join(subs, "\n")
+	longResult := strings.Repeat("R", 500) + "\n\n## Zwischentitel\n- [ ] offener Punkt\n§ Sonderzeichen: Doping\n" + strings.Repeat("z", 400)
+
+	due, _ := time.Parse("2006-01-02", "2027-03-04")
+	tkA, err := s.CreateTask(ctx, p.Key, desc, longResult, "alice", 0, 0, 0, &due, "In Arbeit")
+	_ = tkA
+	if err != nil {
+		t.Fatal(err)
+	}
+	tkB, err := s.CreateTask(ctx, p.Key, "Zweiter Task\n- [x] fertig\n- [ ] offen", "", "bob", 0, 0, 0, nil, "Backlog")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = tkB
+
+	md, err := s.ExportMarkdown(ctx, p.Key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Export-Struktur: Titel + eingerückte Schritte + result-Block
+	if !strings.Contains(md, longTitle) {
+		t.Fatal("1024-Titel fehlt im Export")
+	}
+	if !strings.Contains(md, "    - [+] Schritt 2:") {
+		t.Fatalf("Subtasks nicht eingerückt:\n%s", md)
+	}
+	if !strings.Contains(md, "  - result:") {
+		t.Fatalf("result-Block fehlt:\n%s", md)
+	}
+
+	// Import in frisches Projekt (Modus neu)
+	p2 := mustCreate(t, s, ctx, "Big Limits Zwei")
+	res, err := s.ImportMarkdown(ctx, p2.Key, md)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Created != 2 || res.Updated != 0 {
+		t.Fatalf("import: %+v", res)
+	}
+	b2, _ := s.GetBoard(ctx, p2.Key)
+	if len(b2.Tasks) != 2 {
+		t.Fatalf("tasks: %d", len(b2.Tasks))
+	}
+	var a, b *Task
+	for i := range b2.Tasks {
+		if b2.Tasks[i].Description == longTitle+"\n"+subs[0] || strings.HasPrefix(b2.Tasks[i].Description, longTitle) {
+			a = &b2.Tasks[i]
+		} else {
+			b = &b2.Tasks[i]
+		}
+	}
+	if a == nil || b == nil {
+		t.Fatal("tasks nicht identifizierbar")
+	}
+	if a.Description != desc {
+		t.Fatalf("beschreibung roundtrip: %q...", a.Description[:60])
+	}
+	if a.Result != longResult {
+		t.Fatalf("result roundtrip: %d zeilen", len(strings.Split(a.Result, "\n")))
+	}
+	if a.Owner != "alice" || a.LaneName != "In Arbeit" || a.DueDate == nil || a.DueDate.Format("2006-01-02") != "2027-03-04" {
+		t.Fatalf("meta: owner=%q lane=%q due=%v", a.Owner, a.LaneName, a.DueDate)
+	}
+	if b.Description != "Zweiter Task\n- [x] fertig\n- [ ] offen" || b.Result != "" {
+		t.Fatalf("task b: %q / %q", b.Description, b.Result)
+	}
+
+	// Overwrite-Modus: gleicher Inhalt, keine Duplikate
+	res2, err := s.ImportMarkdown(ctx, p.Key, md)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res2.Created != 0 || res2.Updated != 2 {
+		t.Fatalf("overwrite: %+v", res2)
+	}
+	b3, _ := s.GetBoard(ctx, p.Key)
+	if len(b3.Tasks) != 2 {
+		t.Fatalf("duplikate: %d", len(b3.Tasks))
+	}
+}

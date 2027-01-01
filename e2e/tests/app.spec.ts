@@ -79,13 +79,13 @@ test('255-Zeichen-Grenze mit Zeichenzähler', async ({ cleanPage: page }) => {
   await page.getByTestId('task-save').click();
   await expect(page.locator('.card-desc', { hasText: text255 })).toBeVisible();
 
-  // 256 Zeichen: Fehler im Modal, Eingabe bleibt erhalten
+  // 1025 Zeichen: Fehler im Modal, Eingabe bleibt erhalten (Limit 1024)
   await page.locator('[data-testid^="lane-add-"]').first().click();
-  await page.getByTestId('task-description').fill('x'.repeat(256));
-  await expect(counter).toHaveText('256');
+  await page.getByTestId('task-description').fill('x'.repeat(1025));
+  await expect(counter).toHaveText('1025');
   await page.getByTestId('task-save').click();
   await expect(page.getByTestId('task-form-error')).toBeVisible();
-  await expect(page.getByTestId('task-description')).toHaveValue('x'.repeat(256));
+  await expect(page.getByTestId('task-description')).toHaveValue('x'.repeat(1025));
 
   // Emoji-Zählung: Codepoints
   await page.getByTestId('task-description').fill('😀'.repeat(255));

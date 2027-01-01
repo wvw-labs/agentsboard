@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"sync"
@@ -120,7 +121,7 @@ func recoverer(log *slog.Logger, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		defer func() {
 			if err := recover(); err != nil {
-				log.Error("panic", "err", err, "path", r.URL.Path)
+				log.Error("panic", "err", err, "path", r.URL.Path, "stack", string(debug.Stack()))
 				http.Error(w, "Interner Serverfehler", http.StatusInternalServerError)
 			}
 		}()
@@ -525,7 +526,11 @@ func (s *Server) createTask(w http.ResponseWriter, r *http.Request) {
 	laneID := parseInt64(form("lane_id"))
 	task, err := s.svc.CreateTask(r.Context(), pid, form("description"), form("result"), form("owner"), labelID, moduleID, priorityID, due, fmt.Sprintf("%d", laneID))
 	if err != nil {
-		b, _ := s.svc.GetBoard(r.Context(), pid)
+		b, berr := s.svc.GetBoard(r.Context(), pid)
+		if berr != nil || b == nil {
+			http.Error(w, "Projekt nicht gefunden: "+err.Error(), http.StatusNotFound)
+			return
+		}
 		s.renderModal(w, r, b, taskFormData{
 			ProjectID: b.Project.ID, LaneID: laneID, TaskID: 0,
 			Description: form("description"), Result: form("result"), Owner: form("owner"),
@@ -629,7 +634,11 @@ func (s *Server) updateTask(w http.ResponseWriter, r *http.Request) {
 	}
 	_, err := s.svc.UpdateTask(r.Context(), ref, u)
 	if err != nil {
-		b, _ := s.svc.GetBoard(r.Context(), pid)
+		b, berr := s.svc.GetBoard(r.Context(), pid)
+		if berr != nil || b == nil {
+			http.Error(w, "Projekt nicht gefunden: "+err.Error(), http.StatusNotFound)
+			return
+		}
 		taskID := parseInt64(ref)
 		s.renderModal(w, r, b, taskFormData{
 			ProjectID: b.Project.ID, LaneID: laneID, TaskID: taskID,

@@ -6,11 +6,11 @@
     <h2 id="task-dialog-title" data-testid="task-dialog-title">{{if .FormData.TaskID}}{{i18n .Lang "modal.edit"}}{{else}}{{i18n .Lang "modal.new"}}{{end}}</h2>
     {{if .FormErr}}<p class="error-banner" role="alert" data-testid="task-form-error">{{.FormErr}}</p>{{end}}
     <label for="task-description">{{i18n .Lang "modal.description"}}</label>
-    <textarea id="task-description" name="description" required rows="3"
+    <textarea id="task-description" name="description" required rows="3" maxlength="10000"
               data-testid="task-description">{{.FormData.Description}}</textarea>
     <p class="char-count"><span id="char-count" data-testid="char-count">0</span>/255 {{i18n .Lang "modal.chars"}}</p>
     <label for="task-result">{{i18n .Lang "modal.result"}}</label>
-    <textarea id="task-result" name="result" rows="3" data-testid="task-result">{{.FormData.Result}}</textarea>
+    <textarea id="task-result" name="result" rows="3" maxlength="1024" data-testid="task-result">{{.FormData.Result}}</textarea>
     <label for="task-owner">{{i18n .Lang "modal.owner"}}</label>
     <select id="task-owner" name="owner" data-testid="task-owner">
       <option value="">–</option>

@@ -289,13 +289,13 @@ func TestToolErrorsAreHelpful(t *testing.T) {
 	}
 	p := callOK(t, cs, "create_project", map[string]any{"name": "Errs"})
 
-	// 256 Zeichen
-	long := strings.Repeat("x", 256)
+	// 1025 Zeichen
+	long := strings.Repeat("x", 1025)
 	res := call(t, cs, "create_task", map[string]any{"project": p["key"], "description": long})
 	if !res.IsError {
-		t.Fatal("256 Zeichen akzeptiert")
+		t.Fatal("1025 Zeichen akzeptiert")
 	}
-	if !strings.Contains(textOf(res), "255") {
+	if !strings.Contains(textOf(res), "1024") {
 		t.Fatalf("unverständliche Fehlermeldung: %s", textOf(res))
 	}
 	// fremdes Label
