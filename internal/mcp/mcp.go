@@ -28,7 +28,7 @@ func NewServer(svc *service.Service, boundAgent string) *sdk.Server {
 	})
 
 	reg := &registry{svc: svc, bound: boundAgent}
-	sdk.AddTool(s, &sdk.Tool{Name: "list_projects", Description: "List alle Projekte mit Statistik (Taskzahlen, Fortschritt, überfällig)."}, reg.listProjects)
+	sdk.AddTool(s, &sdk.Tool{Name: "list_projects", Description: "List alle Projekte mit Statistik (Taskzahlen, Fortschritt, überfällig). Liefert die Projekt-Keys, die alle anderen Tools als project-Parameter erwarten."}, reg.listProjects)
 	if orch {
 		sdk.AddTool(s, &sdk.Tool{Name: "create_project", Description: "Legt ein Projekt an. Fixe Lanes Backlog/Offen/In Arbeit/Review/Abgeschlossen, Defaults (Labels task/bug/feature/doc, Module frontend/backend/database, Prioritäten none..urgent) werden automatisch angelegt. Der Projekt-Key wird aus dem Namen abgeleitet."}, reg.createProject)
 		sdk.AddTool(s, &sdk.Tool{Name: "update_project", Description: "Aktualisiert Name und/oder Beschreibung eines Projekts. Nur angegebene Felder ändern. Projekt per ID oder Key."}, reg.updateProject)
@@ -120,7 +120,7 @@ func (r *registry) createProject(ctx context.Context, _ *sdk.CallToolRequest, in
 }
 
 type updateProjectIn struct {
-	Project     string  `json:"project" jsonschema:"Projekt-ID oder Key"`
+	Project     string  `json:"project" jsonschema:"Projekt-Key (siehe list_projects, z.B. LLAMAT) oder numerische ID — Name funktioniert nicht"`
 	Name        *string `json:"name,omitempty" jsonschema:"neuer Name (weggelassen = unverändert)"`
 	Description *string `json:"description,omitempty" jsonschema:"neue Beschreibung (weggelassen = unverändert)"`
 }
@@ -134,7 +134,7 @@ func (r *registry) updateProject(ctx context.Context, _ *sdk.CallToolRequest, in
 }
 
 type projectRefIn struct {
-	Project string `json:"project" jsonschema:"Projekt-ID oder Key"`
+	Project string `json:"project" jsonschema:"Projekt-Key (siehe list_projects, z.B. LLAMAT) oder numerische ID — Name funktioniert nicht"`
 }
 
 func (r *registry) deleteProject(ctx context.Context, _ *sdk.CallToolRequest, in projectRefIn) (*sdk.CallToolResult, any, error) {
@@ -145,7 +145,7 @@ func (r *registry) deleteProject(ctx context.Context, _ *sdk.CallToolRequest, in
 }
 
 type importMarkdownIn struct {
-	Project  string `json:"project" jsonschema:"Projekt-Key oder ID"`
+	Project  string `json:"project" jsonschema:"Projekt-Key (siehe list_projects, z.B. LLAMAT) oder numerische ID — Name funktioniert nicht"`
 	Markdown string `json:"markdown" jsonschema:"Markdown im Export-Format"`
 }
 
@@ -178,7 +178,7 @@ func (r *registry) getBoard(ctx context.Context, _ *sdk.CallToolRequest, in proj
 // --- metadata ---
 
 type configureMetadataIn struct {
-	Project  string `json:"project" jsonschema:"Projekt-ID oder Key"`
+	Project  string `json:"project" jsonschema:"Projekt-Key (siehe list_projects, z.B. LLAMAT) oder numerische ID — Name funktioniert nicht"`
 	Kind     string `json:"kind" jsonschema:"lane|label|module|priority"`
 	Action   string `json:"action" jsonschema:"add|update|delete|reorder"`
 	ID       int64  `json:"id,omitempty" jsonschema:"Entity-ID (für update/delete/reorder)"`
@@ -238,7 +238,7 @@ func parseAction(s string) (service.MetaAction, error) {
 // --- tasks ---
 
 type createTaskIn struct {
-	Project     string `json:"project" jsonschema:"Projekt-ID oder Key"`
+	Project     string `json:"project" jsonschema:"Projekt-Key (siehe list_projects, z.B. LLAMAT) oder numerische ID — Name funktioniert nicht"`
 	Description string `json:"description" jsonschema:"Task-Beschreibung, 1–255 Zeichen"`
 	Result      string `json:"result,omitempty" jsonschema:"Resultat/Ergebnis als Freitext"`
 	Lane        string `json:"lane,omitempty" jsonschema:"Lane-Name oder -ID (leer = erste Lane)"`
@@ -441,7 +441,7 @@ func (r *registry) deleteTask(ctx context.Context, _ *sdk.CallToolRequest, in ta
 }
 
 type searchTasksIn struct {
-	Project   string `json:"project,omitempty" jsonschema:"optional: Projekt-ID oder Key"`
+	Project   string `json:"project,omitempty" jsonschema:"optional: Projekt-Key (siehe list_projects) oder numerische ID — Name funktioniert nicht"`
 	Owner     string `json:"owner,omitempty" jsonschema:"Owner-Name exakt"`
 	Priority  string `json:"priority,omitempty" jsonschema:"Prioritäts-Name exakt"`
 	Status    string `json:"status,omitempty" jsonschema:"open, done oder Lane-Name"`
@@ -596,7 +596,7 @@ func (r *registry) setAgent(_ context.Context, _ *sdk.CallToolRequest, in setAge
 
 type getTasksIn struct {
 	Agent   string `json:"agent,omitempty" jsonschema:"Owner-Name; leer = aktuell gesetzter Agent"`
-	Project string `json:"project,omitempty" jsonschema:"Projekt-Key, leer = alle Projekte"`
+	Project string `json:"project,omitempty" jsonschema:"Projekt-Key (siehe list_projects), leer = alle Projekte"`
 	Limit   int    `json:"limit,omitempty" jsonschema:"max. Anzahl Tasks"`
 }
 
@@ -622,7 +622,7 @@ func (r *registry) getTasks(ctx context.Context, _ *sdk.CallToolRequest, in getT
 
 type agentGetTasksIn struct {
 	Agent   string `json:"agent" jsonschema:"Owner-Name, Pflicht"`
-	Project string `json:"project,omitempty" jsonschema:"Projekt-Key"`
+	Project string `json:"project,omitempty" jsonschema:"Projekt-Key (siehe list_projects)"`
 	Lane    string `json:"lane,omitempty" jsonschema:"Lane-Name"`
 	Limit   int    `json:"limit,omitempty"`
 }
@@ -667,7 +667,7 @@ func (r *registry) agentGetTask(ctx context.Context, _ *sdk.CallToolRequest, in 
 }
 
 type archiveProjectIn struct {
-	Project  string `json:"project" jsonschema:"Projekt-Key oder ID"`
+	Project  string `json:"project" jsonschema:"Projekt-Key (siehe list_projects, z.B. LLAMAT) oder numerische ID — Name funktioniert nicht"`
 	Archived *bool  `json:"archived,omitempty" jsonschema:"true = archivieren, false = wiederherstellen; default true"`
 }
 
