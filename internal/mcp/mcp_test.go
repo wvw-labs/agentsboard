@@ -573,3 +573,42 @@ func TestToolLists(t *testing.T) {
 		}
 	}
 }
+
+// Die Agent-Toolset-Descriptions verweisen bei gebundener Session auf die
+// Bindung statt auf "agent is required".
+func TestBoundAgentDescriptions(t *testing.T) {
+	ctx := context.Background()
+	d, err := db.Open(ctx, t.TempDir()+"/desc.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { d.Close() })
+	svc := service.New(d)
+
+	srv := NewServer(svc, "mira")
+	client := sdk.NewClient(&sdk.Implementation{Name: "desc-test"}, nil)
+	ct, st := sdk.NewInMemoryTransports()
+	go func() { _ = srv.Run(ctx, st) }()
+	cs, err := client.Connect(ctx, ct, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { cs.Close() })
+	tools, err := cs.ListTools(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	byName := map[string]string{}
+	for _, tool := range tools.Tools {
+		byName[tool.Name] = tool.Description
+	}
+	if !strings.Contains(byName["agent_get_task"], "mira") || !strings.Contains(byName["agent_get_task"], "implicit") {
+		t.Fatalf("agent_get_task: %q", byName["agent_get_task"])
+	}
+	if !strings.Contains(byName["set_agent"], "mira") {
+		t.Fatalf("set_agent: %q", byName["set_agent"])
+	}
+	if !strings.Contains(byName["get_tasks"], "mira") {
+		t.Fatalf("get_tasks: %q", byName["get_tasks"])
+	}
+}

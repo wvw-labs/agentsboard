@@ -20,11 +20,16 @@ import (
 // Orchestrator-Toolset.
 func NewServer(svc *service.Service, boundAgent string) *sdk.Server {
 	orch := boundAgent == ""
+	instructions := "Kanban board: projects, lanes, tasks and metadata. Tasks are addressable by ID or KEY-n. Error messages are in German and explain how to fix the input."
+	if boundAgent != "" {
+		instructions += " Session is bound to agent '" + boundAgent + "': you act as " + boundAgent +
+			"; the agent parameter is implicit everywhere, and writes apply only to tasks owned by " + boundAgent + "."
+	}
 	s := sdk.NewServer(&sdk.Implementation{
 		Name:    "agentsboard",
 		Version: "1.0.0",
 	}, &sdk.ServerOptions{
-		Instructions: "Kanban board: projects, lanes, tasks and metadata. Tasks are addressable by ID or KEY-n. Error messages are in German and explain how to fix the input.",
+		Instructions: instructions,
 	})
 
 	reg := &registry{svc: svc, bound: boundAgent}
@@ -50,10 +55,18 @@ func NewServer(svc *service.Service, boundAgent string) *sdk.Server {
 		sdk.AddTool(s, &sdk.Tool{Name: "delete_task", Description: "Deletes a task (ID or KEY-n). Task numbers are not reused."}, reg.deleteTask)
 		sdk.AddTool(s, &sdk.Tool{Name: "archive_project", Description: "Archives or restores a project (superadmin)."}, reg.archiveProject)
 	}
-	sdk.AddTool(s, &sdk.Tool{Name: "agent_get_tasks", Description: "AGENT: Lists the tasks of an owner. agent is required. project/lane/limit optional."}, reg.agentGetTasks)
-	sdk.AddTool(s, &sdk.Tool{Name: "agent_get_task", Description: "AGENT: Returns one task (by ID or KEY-n). agent is required."}, reg.agentGetTask)
-	sdk.AddTool(s, &sdk.Tool{Name: "set_agent", Description: "Sets which owner (agent) the MCP client acts as. Over stdio this applies to the connection, over HTTP process-wide; alternatively agent can be passed with each tool call."}, reg.setAgent)
-	sdk.AddTool(s, &sdk.Tool{Name: "get_tasks", Description: "Returns the tasks of an owner (agent). agent optional (defaults to the currently set agent), project optional (key), limit optional."}, reg.getTasks)
+	agentNote := "agent is required."
+	setAgentDesc := "Sets which owner (agent) the MCP client acts as. Over stdio this applies to the connection, over HTTP process-wide; alternatively agent can be passed with each tool call."
+	getTasksDesc := "Returns the tasks of an owner (agent). agent optional (defaults to the currently set agent), project optional (key), limit optional."
+	if boundAgent != "" {
+		agentNote = "agent is implicit (session bound to '" + boundAgent + "')."
+		setAgentDesc = "Session is bound to '" + boundAgent + "'; set_agent only accepts '" + boundAgent + "'."
+		getTasksDesc = "Returns the tasks of the bound agent '" + boundAgent + "'. project optional (key), limit optional."
+	}
+	sdk.AddTool(s, &sdk.Tool{Name: "agent_get_tasks", Description: "AGENT: Lists the tasks of an owner. " + agentNote + " project/lane/limit optional."}, reg.agentGetTasks)
+	sdk.AddTool(s, &sdk.Tool{Name: "agent_get_task", Description: "AGENT: Returns one task (by ID or KEY-n). " + agentNote}, reg.agentGetTask)
+	sdk.AddTool(s, &sdk.Tool{Name: "set_agent", Description: setAgentDesc}, reg.setAgent)
+	sdk.AddTool(s, &sdk.Tool{Name: "get_tasks", Description: getTasksDesc}, reg.getTasks)
 	if orch {
 		sdk.AddTool(s, &sdk.Tool{Name: "get_global_settings", Description: "Returns the global settings: owner list and defaults (labels/modules/priorities) for new projects. Lanes are fixed and not configurable."}, reg.getGlobalSettings)
 		sdk.AddTool(s, &sdk.Tool{Name: "update_global_settings", Description: "Changes the global settings. section: owners|labels|modules|priorities|language; action: add|delete; fields: name, color (labels/priorities); language: name=de|en. Returns the updated settings."}, reg.updateGlobalSettings)
