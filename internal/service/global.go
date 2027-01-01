@@ -86,12 +86,8 @@ func getGlobalTx(ctx context.Context, q queryRower) (GlobalSettings, error) {
 	if g.Language == "" {
 		g.Language = "de"
 	}
-	// Immer verfügbare Owner sicherstellen (auch bei gespeicherten Settings).
-	for _, o := range []string{"mira", "bonsai", "james", "picasso"} {
-		if !containsStr(g.Owners, o) {
-			g.Owners = append(g.Owners, o)
-		}
-	}
+	// Defaults nur wenn überhaupt nichts gespeichert ist (s.o.); sonst
+	// bleibt die gespeicherte Liste wie sie ist — auch ohne mira & Co.
 	return g, nil
 }
 

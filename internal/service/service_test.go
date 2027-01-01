@@ -1166,3 +1166,28 @@ func TestReassignOwnerDashName(t *testing.T) {
 		t.Fatalf("owner nach Fehlschlag verändert: %q", got1.Owner)
 	}
 }
+
+// AB-12: Gespeicherte Owner-Liste wird nicht mehr mit Defaults aufgefüllt.
+func TestDefaultOwnersDeletable(t *testing.T) {
+	s, ctx := newSvc(t)
+	g, err := s.GetGlobalSettings(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g, err = MutateGlobal(g, "owners", "delete", "mira", "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetGlobalSettings(ctx, g); err != nil {
+		t.Fatal(err)
+	}
+	g2, err := s.GetGlobalSettings(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, o := range g2.Owners {
+		if o == "mira" {
+			t.Fatal("mira wurde beim Lesen wieder ergänzt")
+		}
+	}
+}
