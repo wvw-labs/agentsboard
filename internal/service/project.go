@@ -73,7 +73,7 @@ func (s *Service) ListProjects(ctx context.Context, sort, archivedMode string) (
 // GetProject returns a single project with statistics.
 func (s *Service) GetProject(ctx context.Context, ref string) (*Project, error) {
 	var p *Project
-	err := s.txNotify(ctx, func(tx db.TxIface) error {
+	err := s.db.TxRead(ctx, func(tx db.TxIface) error {
 		var err error
 		p, err = findProject(ctx, tx, ref)
 		return err
@@ -289,11 +289,7 @@ func (s *Service) createProject(ctx context.Context, name, keyOverride, descript
 		created, err = loadProject(ctx, tx, id)
 		return err
 	})
-	if err != nil {
-		return nil, err
-	}
-	s.notify()
-	return created, nil
+	return created, err
 }
 
 func boolInt(b bool) int {
@@ -344,16 +340,13 @@ func (s *Service) DeleteProject(ctx context.Context, ref string) error {
 		_, err = tx.ExecContext(ctx, `DELETE FROM projects WHERE id = ?`, p.ID)
 		return err
 	})
-	if err == nil {
-		s.notify()
-	}
 	return err
 }
 
 // GetBoard returns the full project state.
 func (s *Service) GetBoard(ctx context.Context, ref string) (*Board, error) {
 	var b Board
-	err := s.txNotify(ctx, func(tx db.TxIface) error {
+	err := s.db.TxRead(ctx, func(tx db.TxIface) error {
 		p, err := findProject(ctx, tx, ref)
 		if err != nil {
 			return err
@@ -473,7 +466,7 @@ func queryTasks(ctx context.Context, tx db.TxIface, where string, args ...any) (
 // GetTask resolves a task by ID or KEY-n.
 func (s *Service) GetTask(ctx context.Context, ref string) (*Task, error) {
 	var t *Task
-	err := s.txNotify(ctx, func(tx db.TxIface) error {
+	err := s.db.TxRead(ctx, func(tx db.TxIface) error {
 		var err error
 		t, err = resolveTaskRef(ctx, tx, ref)
 		return err
@@ -893,7 +886,7 @@ func (s *Service) mergeOrder(ctx context.Context, tx db.TxIface, laneID int64, m
 
 // ArchiveProject archived or unarchives a project.
 func (s *Service) ArchiveProject(ctx context.Context, ref string, archived bool) error {
-	err := s.txNotify(ctx, func(tx db.TxIface) error {
+	return s.txNotify(ctx, func(tx db.TxIface) error {
 		p, err := findProject(ctx, tx, ref)
 		if err != nil {
 			return err
@@ -903,17 +896,12 @@ func (s *Service) ArchiveProject(ctx context.Context, ref string, archived bool)
 			boolInt(archived), fmtTime(time.Now()), p.ID)
 		return err
 	})
-	if err == nil {
-		s.notify()
-	}
-	return err
 }
 
-// touchActivity marks the project's last activity and fires the change
-// notifier so live-update clients (SSE) refresh immediately.
+// touchActivity marks the project's last activity. Der Notifier feuert
+// einmal pro Mutation nach dem Commit (txNotify), nicht hier.
 func (s *Service) touchActivity(ctx context.Context, tx db.TxIface, projectID int64) {
 	_, _ = tx.ExecContext(ctx, `UPDATE projects SET last_activity = ? WHERE id = ?`, fmtTime(time.Now()), projectID)
-	s.notify()
 }
 
 // ProjectOwners returns the owners enabled for a project.

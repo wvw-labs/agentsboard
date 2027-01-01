@@ -70,7 +70,6 @@ func (s *Service) ConfigureMetadata(ctx context.Context, projectRef string, op M
 	if err != nil {
 		return nil, err
 	}
-	s.notify()
 	return board, nil
 }
 

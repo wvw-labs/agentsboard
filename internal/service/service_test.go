@@ -971,3 +971,55 @@ Test
 		t.Fatalf("keyloser Task: result = %q", second.Result)
 	}
 }
+
+// AB-07: Reads lösen kein Notify aus, jede Mutation genau einmal.
+func TestNotifyOnlyOnMutation(t *testing.T) {
+	s, ctx := newSvc(t)
+	var count int
+	s.SetChangeNotifier(func() { count++ })
+	p := mustCreate(t, s, ctx, "Notify Test")
+	tk, err := s.CreateTask(ctx, p.Key, "Task", "", "alice", 0, 0, 0, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	count = 0
+
+	// Reads: 0 Notifies
+	if _, err := s.GetBoard(ctx, p.Key); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.GetTask(ctx, tk.Key); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.GetProject(ctx, p.Key); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ListProjects(ctx, "created", "all"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SearchTasks(ctx, TaskFilter{}); err != nil {
+		t.Fatal(err)
+	}
+	if count != 0 {
+		t.Fatalf("reads haben %d Notifies ausgelöst", count)
+	}
+
+	// Jede Mutation: genau 1 Notify
+	mustOne := func(name string, fn func()) {
+		t.Helper()
+		count = 0
+		fn()
+		if count != 1 {
+			t.Fatalf("%s: %d Notifies, erwartet 1", name, count)
+		}
+	}
+	mustOne("CreateTask", func() { s.CreateTask(ctx, p.Key, "zwei", "", "", 0, 0, 0, nil, "") })
+	mustOne("UpdateTask", func() { s.UpdateTask(ctx, tk.Key, TaskUpdate{Description: ptrS("neu")}) })
+	mustOne("MoveTask", func() { s.MoveTask(ctx, tk.Key, "Backlog", 0, nil) })
+	mustOne("DeleteTask", func() { s.DeleteTask(ctx, tk.Key) })
+	mustOne("ConfigureMetadata", func() {
+		s.ConfigureMetadata(ctx, p.Key, MetaOp{Kind: KindLabel, Action: ActionAdd, Name: "live"})
+	})
+	mustOne("CreateProject", func() { s.CreateProject(ctx, "Andere", "") })
+	mustOne("DeleteProject", func() { s.DeleteProject(ctx, p.Key) })
+}

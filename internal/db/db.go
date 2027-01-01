@@ -64,6 +64,32 @@ type TxIface interface {
 	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
 }
 
+// TxRead runs fn in a plain read transaction (BEGIN, keine Schreibsperre).
+func (d *DB) TxRead(ctx context.Context, fn func(tx TxIface) error) error {
+	conn, err := d.db.Conn(ctx)
+	if err != nil {
+		return fmt.Errorf("db: conn: %w", err)
+	}
+	defer conn.Close()
+	if _, err := conn.ExecContext(ctx, "BEGIN"); err != nil {
+		return fmt.Errorf("db: begin: %w", err)
+	}
+	committed := false
+	defer func() {
+		if !committed {
+			_, _ = conn.ExecContext(context.WithoutCancel(ctx), "ROLLBACK")
+		}
+	}()
+	if err := fn(conn); err != nil {
+		return err
+	}
+	if _, err := conn.ExecContext(ctx, "COMMIT"); err != nil {
+		return fmt.Errorf("db: commit: %w", err)
+	}
+	committed = true
+	return nil
+}
+
 // Tx runs fn inside a BEGIN IMMEDIATE transaction. On success it commits,
 // on error it rolls back.
 func (d *DB) Tx(ctx context.Context, fn func(tx TxIface) error) error {
