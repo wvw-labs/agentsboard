@@ -29,10 +29,10 @@ import (
 func main() {
 	var (
 		mcpMode      = flag.Bool("mcp", false, "MCP-Server auf stdio betreiben (nur Protokoll auf stdout)")
-		addr         = flag.String("addr", "127.0.0.1:8080", "Listen-Adresse des Webservers")
+		addr         = flag.String("addr", "0.0.0.0:8080", "Listen-Adresse des Webservers")
 		dbPath       = flag.String("db", "", "SQLite-Datei (Default: $AGENTSBOARD_DB oder ./data/agentsboard.db)")
 		seedDemo     = flag.Bool("seed", false, "Demo-Daten anlegen, wenn die DB leer ist (auch via AGENTSBOARD_SEED=1)")
-		allowedHosts = flag.String("allowed-hosts", "", "Zusätzliche erlaubte Host-Header (Kommaliste, z.B. board.example.com); Defaults: localhost, 127.0.0.1")
+		allowedHosts = flag.String("allowed-hosts", "", "Zusätzliche erlaubte Host-Header (Kommaliste, z.B. board.example.com); immer erlaubt: localhost und alle IP-Literale (LAN/Docker)")
 	)
 	flag.Parse()
 

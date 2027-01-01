@@ -534,6 +534,17 @@ func TestHostHeaderAllowlist(t *testing.T) {
 	if code := getWithHost("127.0.0.1:8123"); code != 200 {
 		t.Fatalf("127.0.0.1: %d", code)
 	}
+	// MCP vom Container aus: host.docker.internal
+	if code := getWithHost("host.docker.internal:8888"); code != 200 {
+		t.Fatalf("host.docker.internal: %d", code)
+	}
+	// LAN-IP als Host-Header (Container hinter Port-Mapping)
+	if code := getWithHost("192.168.178.50:8080"); code != 200 {
+		t.Fatalf("LAN-IP: %d", code)
+	}
+	if code := getWithHost("[fe80::1]:8080"); code != 200 {
+		t.Fatalf("IPv6-Literal: %d", code)
+	}
 }
 
 // AGENTS-23: board-state liefert den Board-Stand als JSON für

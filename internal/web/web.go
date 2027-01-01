@@ -36,7 +36,8 @@ type Server struct {
 }
 
 // defaultAllowedHosts sind die ohne Konfiguration erlaubten Host-Header.
-var defaultAllowedHosts = []string{"localhost", "127.0.0.1", "[::1]", "::1"}
+// host.docker.internal: MCP-Zugriff vom Container auf den Host (Docker Desktop).
+var defaultAllowedHosts = []string{"localhost", "127.0.0.1", "[::1]", "::1", "host.docker.internal"}
 
 // SetAllowedHosts ergänzt die Host-Allowlist (für --allowed-hosts).
 func (s *Server) SetAllowedHosts(hosts []string) {
@@ -60,6 +61,12 @@ func (s *Server) hostCheck(next http.Handler) http.Handler {
 				next.ServeHTTP(w, r)
 				return
 			}
+		}
+		// IP-Literale immer erlauben (LAN-Zugriff, Docker-Port-Mapping):
+		// DNS-Rebinding braucht einen Domain-Host-Header, keine IP.
+		if net.ParseIP(host) != nil {
+			next.ServeHTTP(w, r)
+			return
 		}
 		http.Error(w, "Host nicht erlaubt", http.StatusForbidden)
 	})
